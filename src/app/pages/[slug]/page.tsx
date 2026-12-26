@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
+import { BackButton } from '@/components/ui/back-button';
 import { PostCard, SerializedPost } from '@/components/feed/PostCard';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -229,13 +230,7 @@ export default function PageDetailView() {
         <div className="sticky top-0 z-20 pt-safe px-safe bg-bg-pr/95 backdrop-blur-md border-b border-bord-pr">
           <div className="px-4 py-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <Link
-                href="/pages"
-                className="p-1.5 -ml-1.5 rounded-full text-lab-pr hover:bg-fill-tr shrink-0"
-                aria-label="Back to pages"
-              >
-                <ArrowLeft className="h-5 w-5" />
-              </Link>
+              <BackButton fallbackHref="/pages" label="Back to pages" />
               <div className="min-w-0">
                 <h1 className="text-title-3 font-bold text-lab-pr truncate">
                   {page?.name || 'Page'}

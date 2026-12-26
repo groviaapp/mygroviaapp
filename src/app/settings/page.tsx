@@ -26,6 +26,7 @@ import {
   Users,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
+import { BackButton } from '@/components/ui/back-button';
 import { AccountSwitcherModal } from '@/components/modals/AccountSwitcherModal';
 import { AvatarPresetPicker } from '@/components/profile/AvatarPresetPicker';
 import { Avatar, normalizeCoverSrc } from '@/components/ui/avatar';
@@ -321,13 +322,7 @@ export default function SettingsPage() {
                 <ArrowLeft className="h-5 w-5" />
               </button>
             ) : (
-              <Link
-                href="/"
-                className="p-1.5 -ml-1.5 rounded-full text-lab-pr hover:bg-fill-tr shrink-0"
-                aria-label="Back to home"
-              >
-                <ArrowLeft className="h-5 w-5" />
-              </Link>
+              <BackButton fallbackHref="/" />
             )}
             <h1 className="text-title-3 font-bold text-lab-pr truncate">
               {mobileInDetail ? TAB_TITLES[tab] || 'Account Settings' : 'Account Settings'}

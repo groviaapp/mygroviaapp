@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { PostComposer } from '@/components/feed/PostComposer';
+import { BackButton } from '@/components/ui/back-button';
 import { useApp } from '@/components/providers/AppContext';
 import { Button } from '@/components/ui/button';
 
@@ -18,14 +19,7 @@ export default function NewPostPage() {
       <header className="shrink-0 pt-safe px-safe border-b border-bord-tr bg-bg-pr">
         <div className="h-14 px-4 flex items-center justify-between">
           <div className="flex items-center gap-2 min-w-0">
-            <button
-              type="button"
-              onClick={() => router.back()}
-              className="p-1.5 -ml-1.5 rounded-full text-lab-pr hover:bg-fill-tr shrink-0 cursor-pointer"
-              aria-label="Close editor"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </button>
+            <BackButton fallbackHref="/" label="Close editor" />
             <h1 className="text-title-3 font-bold text-lab-pr truncate">New publication</h1>
           </div>
           <div className="w-8" />

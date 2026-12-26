@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Bookmark, Briefcase, Plus, Search } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
+import { BackButton } from '@/components/ui/back-button';
 import { FeedAdCard } from '@/components/ads/FeedAdCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -128,13 +129,7 @@ export default function JobsPage() {
       <div className="sticky top-0 z-20 pt-safe px-safe bg-bg-pr/95 backdrop-blur-md border-b border-bord-pr">
         <div className="px-4 py-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <Link
-              href="/"
-              className="md:hidden p-1.5 -ml-1.5 rounded-full text-lab-pr hover:bg-fill-tr shrink-0"
-              aria-label="Back to home"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </Link>
+            <BackButton fallbackHref="/" className="md:hidden" />
             <h1 className="text-title-3 font-bold text-lab-pr truncate">Jobs</h1>
           </div>
 

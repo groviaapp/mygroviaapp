@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
+import { BackButton } from '@/components/ui/back-button';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Tabs } from '@/components/ui/tabs';
@@ -325,13 +326,7 @@ export default function NotificationsPage() {
       <div className="sticky top-0 z-20 pt-safe px-safe bg-bg-pr/95 backdrop-blur-md border-b border-bord-pr">
         <div className="px-4 py-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <Link
-              href="/"
-              className="md:hidden p-1.5 -ml-1.5 rounded-full text-lab-pr hover:bg-fill-tr shrink-0"
-              aria-label="Back to home"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </Link>
+            <BackButton fallbackHref="/" className="md:hidden" />
             <h1 className="text-title-3 font-bold text-lab-pr truncate">Notifications</h1>
             {counters.unreadNotifications > 0 && (
               <span className="inline-flex items-center justify-center rounded-full bg-brand-900 text-white text-cap-s font-semibold px-2 py-0.5 leading-none">

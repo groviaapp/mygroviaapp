@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
+import { BackButton } from '@/components/ui/back-button';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -106,13 +107,7 @@ export default function CourseDetailPage() {
         <div className="sticky top-0 z-20 pt-safe px-safe bg-bg-pr/95 backdrop-blur-md border-b border-bord-pr">
           <div className="px-4 py-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <Link
-                href="/courses"
-                className="p-1.5 -ml-1.5 rounded-full text-lab-pr hover:bg-fill-tr shrink-0"
-                aria-label="Back to courses"
-              >
-                <ArrowLeft className="h-5 w-5" />
-              </Link>
+              <BackButton fallbackHref="/courses" label="Back to courses" />
               <h1 className="text-title-3 font-bold text-lab-pr truncate">
                 {course?.title || 'Course'}
               </h1>

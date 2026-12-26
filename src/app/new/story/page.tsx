@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, CirclePlus, Image as ImageIcon, Type, Upload } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
+import { BackButton } from '@/components/ui/back-button';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Select } from '@/components/ui/select';
@@ -100,9 +101,7 @@ export default function NewStoryPage() {
     <AppShell hideMobileHeader>
       <div className="sticky top-0 z-20 pt-safe px-safe bg-bg-pr/95 backdrop-blur-md border-b border-bord-pr">
         <div className="px-4 py-3 flex items-center gap-2">
-          <Link href="/" className="p-1.5 -ml-1.5 rounded-full text-lab-pr hover:bg-fill-tr shrink-0" aria-label="Back to home">
-            <ArrowLeft className="h-5 w-5" />
-          </Link>
+          <BackButton fallbackHref="/" />
           <h1 className="text-title-3 font-bold text-lab-pr truncate">Create Story</h1>
         </div>
       </div>

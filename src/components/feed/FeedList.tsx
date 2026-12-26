@@ -27,9 +27,10 @@ interface FeedCacheEntry {
   userId?: string;
 }
 
-const FEED_CACHE_TTL_MS = 25_000;
+const FEED_CACHE_TTL_MS = 35_000;
 const FEED_STORAGE_PREFIX = 'weto_feed_cache_v1:';
 const feedPostsCache = new Map<string, FeedCacheEntry>();
+const feedScrollCache = new Map<string, number>();
 
 function readFeedCache(key: string): FeedCacheEntry | undefined {
   const inMemory = feedPostsCache.get(key);
@@ -116,11 +117,13 @@ export function FeedList({
   const { user, loading: authLoading } = useApp();
   const currentUserId = user?.id;
   const cacheKey = `${mode}:${username || ''}:${hashtag || ''}:${query || ''}`;
-  const [posts, setPosts] = useState<SerializedPost[]>([]);
+  // Instant X.com-style synchronous hydration from memory cache (0ms back-navigation render)
+  const initialMemory = feedPostsCache.get(cacheKey);
+  const [posts, setPosts] = useState<SerializedPost[]>(() => initialMemory?.posts || []);
   const [composerOpen, setComposerOpen] = useState(false);
   const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [hasMore, setHasMore] = useState(() => initialMemory?.hasMore || false);
+  const [loading, setLoading] = useState(() => !(initialMemory && initialMemory.posts.length > 0));
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasNewPosts, setHasNewPosts] = useState(false);
   const [quotePost, setQuotePost] = useState<SerializedPost | null>(null);
@@ -212,7 +215,23 @@ export function FeedList({
     return () => clearTimeout(id);
   }, [loadPosts, cacheKey, authLoading, currentUserId]);
 
-  // Infinite scroll parity with PHP HomeIndex useInfiniteScroll
+  // Save & restore timeline scroll position per feed key (X.com instant back-scroll feel)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const savedY = feedScrollCache.get(cacheKey);
+    if (savedY && savedY > 0) {
+      requestAnimationFrame(() => window.scrollTo(0, savedY));
+    }
+    const onScroll = () => {
+      feedScrollCache.set(cacheKey, window.scrollY);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, [cacheKey]);
+
+  // X.com-style early infinite-scroll prefetch (900px ahead of viewport bottom)
   useEffect(() => {
     const el = loadMoreRef.current;
     if (!el || loading || loadingMore || !hasMore) return;
@@ -224,7 +243,7 @@ export function FeedList({
           void loadPosts(next, true);
         }
       },
-      { rootMargin: '320px 0px' }
+      { rootMargin: '900px 0px' }
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -280,18 +299,19 @@ export function FeedList({
   return (
     <div>
       {hasNewPosts && (
-        <div className="flex justify-center py-2.5 border-b border-bord-tr bg-fill-fv/70">
+        <div className="sticky top-14 z-20 flex justify-center py-2 pointer-events-none">
           <button
             type="button"
             onClick={() => {
               setHasNewPosts(false);
               setPage(1);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
               void loadPosts(1, false, false);
             }}
-            className="inline-flex items-center gap-1.5 rounded-full bg-brand-900 text-white px-4 py-1.5 text-cap-l font-semibold shadow-sm hover:opacity-90 transition-opacity cursor-pointer"
+            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-brand-900 text-white px-4 py-1.5 text-cap-l font-semibold shadow-lg hover:opacity-95 transition-opacity cursor-pointer"
           >
             <RefreshCw className="size-3.5" />
-            New publications available · Refresh
+            Show new posts
           </button>
         </div>
       )}
@@ -356,14 +376,17 @@ export function FeedList({
       ) : (
         <>
           {posts.map((post, idx) => (
-            <React.Fragment key={post.id}>
+            <div
+              key={post.id}
+              style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 380px' }}
+            >
               <PostCard
                 post={post}
                 onDeleted={(id) => setPosts((prev) => prev.filter((p) => p.id !== id))}
                 onQuote={(target) => setQuotePost(target)}
               />
               {adSlotSet?.has(idx) && <FeedAdCard slotIndex={idx} />}
-            </React.Fragment>
+            </div>
           ))}
 
           {hasMore && (

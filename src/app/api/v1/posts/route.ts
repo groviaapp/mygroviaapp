@@ -165,6 +165,13 @@ export async function GET(req: NextRequest) {
         ...(Array.isArray(filter.$and) ? (filter.$and as Record<string, unknown>[]) : []),
         { $or: videoOr },
       ];
+      const subTab = (searchParams.get('tab') || '').trim().toLowerCase();
+      if (mode === 'reels' && subTab === 'following') {
+        if (!authCtx || followingIdsForViewer.length === 0) {
+          return apiSuccess([], { page, limit, total: 0, hasMore: false });
+        }
+        filter.userId = { $in: followingIdsForViewer };
+      }
     } else if (mode === 'bookmarks' && authCtx) {
       const bms = await Bookmark.find({ userId: authCtx.user._id, targetType: 'post' })
         .sort({ createdAt: -1 })

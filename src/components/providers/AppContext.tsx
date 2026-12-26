@@ -10,7 +10,8 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { recordRouteVisit } from '@/lib/navigation-history';
 import { io, Socket } from 'socket.io-client';
 import { onIdTokenChanged, signOut } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
@@ -324,7 +325,13 @@ export function AppProvider({
   initialBootstrap?: BootstrapData | null;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const { info, error: showError, success } = useToast();
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    recordRouteVisit(`${window.location.pathname}${window.location.search}`);
+  }, [pathname]);
 
   const cachedBoot = typeof window !== 'undefined' ? readCachedBootstrap() : null;
   const [loading, setLoading] = useState(() => {

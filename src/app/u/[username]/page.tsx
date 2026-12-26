@@ -30,6 +30,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
+import { BackButton } from '@/components/ui/back-button';
 import { Avatar, VerifiedBadge, normalizeAvatarSrc, normalizeCoverSrc } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Tabs } from '@/components/ui/tabs';
@@ -256,14 +257,7 @@ export default function UserProfilePage() {
       <AppShell hideMobileHeader>
         <div className="sticky top-0 z-30 bg-bg-pr/95 backdrop-blur-md pt-safe px-safe border-b border-bord-pr">
           <div className="h-14 px-4 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => router.back()}
-              className="p-1.5 -ml-1.5 rounded-full hover:bg-fill-tr text-lab-pr shrink-0"
-              aria-label="Go back"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </button>
+            <BackButton fallbackHref="/" />
             <div className="h-5 w-28 bg-fill-sc rounded" />
           </div>
         </div>
@@ -290,14 +284,7 @@ export default function UserProfilePage() {
       <AppShell hideMobileHeader>
         <div className="sticky top-0 z-30 bg-bg-pr/95 backdrop-blur-md pt-safe px-safe border-b border-bord-pr">
           <div className="h-14 px-4 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => router.back()}
-              className="p-1.5 -ml-1.5 rounded-full hover:bg-fill-tr text-lab-pr shrink-0"
-              aria-label="Go back"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </button>
+            <BackButton fallbackHref="/" />
             <span className="font-bold text-lab-pr truncate">Profile</span>
           </div>
         </div>
@@ -332,15 +319,8 @@ export default function UserProfilePage() {
        * ===================================================================== */}
       <div className="sticky top-0 z-30 bg-bg-pr/95 backdrop-blur-md pt-safe px-safe border-b border-bord-pr">
         <div className="h-14 px-4 flex items-center justify-between gap-2 leading-none">
-          <button
-            type="button"
-            onClick={() => router.back()}
-            className="flex items-center gap-2 -ml-1.5 text-lab-pr hover:text-lab-pr/80 cursor-pointer min-w-0"
-            aria-label="Go back"
-          >
-            <span className="p-1.5 rounded-full hover:bg-fill-tr shrink-0">
-              <ArrowLeft className="h-5 w-5" />
-            </span>
+          <div className="flex items-center gap-2 min-w-0">
+            <BackButton fallbackHref="/" />
             <div className="min-w-0 text-left">
               <h1 className="font-bold text-par-m truncate leading-tight flex items-center gap-1.5">
                 <span className="truncate">{fullName}</span>
@@ -350,7 +330,7 @@ export default function UserProfilePage() {
                 {profile.publicationsCount || 0} {profile.publicationsCount === 1 ? 'post' : 'posts'}
               </p>
             </div>
-          </button>
+          </div>
 
           <div className="flex items-center gap-1.5 shrink-0" ref={headerMenuRef}>
             <div className="relative">

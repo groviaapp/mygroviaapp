@@ -28,6 +28,7 @@ import {
   UsersRound,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
+import { BackButton } from '@/components/ui/back-button';
 import { FeedList } from '@/components/feed/FeedList';
 import { FeedAdCard } from '@/components/ads/FeedAdCard';
 import { Tabs } from '@/components/ui/tabs';
@@ -114,13 +115,7 @@ function ExploreContent() {
     <div>
       <div className="sticky top-0 z-20 pt-safe px-safe bg-bg-pr/95 backdrop-blur-md border-b border-bord-pr">
         <div className="px-4 py-3 flex items-center gap-2.5">
-          <Link
-            href="/"
-            className="md:hidden p-1.5 -ml-1.5 rounded-full text-lab-pr hover:bg-fill-tr shrink-0"
-            aria-label="Back to home"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </Link>
+          <BackButton fallbackHref="/" label="Back to home" className="md:hidden" />
           <form onSubmit={onSearchSubmit} className="flex-1 relative rounded-full border border-bord-card/80 bg-bg-pr focus-within:border-brand-900/60 transition-colors">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-lab-sc" />
             <input
