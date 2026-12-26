@@ -222,6 +222,7 @@ export function FeedVideoPlayer({
 
   function handleFullscreen(e: React.MouseEvent) {
     e.stopPropagation();
+    if (isAdoptedOutRef.current) return;
     const vid = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
     if (onExpand) {
       let targetMuted = muted;
@@ -303,7 +304,7 @@ export function FeedVideoPlayer({
       ref={containerRef}
       onMouseEnter={() => setShowControls(true)}
       onMouseLeave={() => setShowControls(false)}
-      onClick={handleTogglePlay}
+      onClick={onExpand && !failed ? handleFullscreen : handleTogglePlay}
       className={cn(
         'relative w-full overflow-hidden bg-black flex items-center justify-center cursor-pointer select-none group',
         compact ? 'min-h-[160px] max-h-56 rounded-xl' : 'min-h-[240px] max-h-[500px] sm:max-h-[540px]',
