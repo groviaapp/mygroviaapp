@@ -12,14 +12,19 @@ import {
   Calendar,
   ChevronDown,
   CirclePlus,
+  Clapperboard,
   Compass,
+  Crown,
   Download,
   FilePlus2,
   Film,
   Flag,
   Gamepad2,
+  Gift,
   GraduationCap,
   Hash,
+  Heart,
+  HeartHandshake,
   Home,
   Images,
   Keyboard,
@@ -30,14 +35,17 @@ import {
   MessageSquare,
   Moon,
   MoreHorizontal,
+  Package,
   PlusSquare,
   Radio,
   RotateCcw,
   Search,
   Settings,
+  Share2,
   ShieldCheck,
   ShoppingBag,
   Sun,
+  Tag,
   TrendingUp,
   Tv,
   User as UserIcon,
@@ -484,7 +492,7 @@ export function AppShell({
                       {moreMenuOpen && (
                         <div
                           onClick={() => setMoreMenuOpen(false)}
-                          className="absolute bottom-full mb-2 left-0 py-2 overflow-hidden min-w-60 w-64 divide-y divide-fill-sc rounded-2xl backdrop-blur-xs bg-bg-pr/95 shadow-2xl border border-bord-tr z-50 animate-in fade-in zoom-in-95 duration-100"
+                          className="absolute bottom-full mb-2 left-0 py-2 max-h-[75vh] overflow-y-auto hidden-scroll min-w-60 w-64 divide-y divide-fill-sc rounded-2xl backdrop-blur-xs bg-bg-pr/95 shadow-2xl border border-bord-tr z-50 animate-in fade-in zoom-in-95 duration-100"
                         >
                           {isAdmin && (
                             <div className="py-1">
@@ -594,6 +602,87 @@ export function AppShell({
                               >
                                 <LifeBuoy className="size-4.5 text-lab-sc shrink-0" />
                                 <span>Support</span>
+                              </Link>
+                            )}
+                            {features?.pro !== false && (
+                              <Link
+                                href="/pro"
+                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Crown className="size-4.5 text-lab-sc shrink-0" />
+                                <span>Grovia Pro</span>
+                              </Link>
+                            )}
+                            {features?.funding !== false && (
+                              <Link
+                                href="/funding"
+                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <HeartHandshake className="size-4.5 text-lab-sc shrink-0" />
+                                <span>Crowdfunding</span>
+                              </Link>
+                            )}
+                            {features?.offers !== false && (
+                              <Link
+                                href="/offers"
+                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Tag className="size-4.5 text-lab-sc shrink-0" />
+                                <span>Deals & Offers</span>
+                              </Link>
+                            )}
+                            {features?.gifts !== false && (
+                              <Link
+                                href="/gifts"
+                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Gift className="size-4.5 text-lab-sc shrink-0" />
+                                <span>Gifts & Merits</span>
+                              </Link>
+                            )}
+                            {features?.affiliates !== false && (
+                              <Link
+                                href="/affiliates"
+                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Share2 className="size-4.5 text-lab-sc shrink-0" />
+                                <span>Affiliates</span>
+                              </Link>
+                            )}
+                            {features?.marketplace !== false && user && (
+                              <Link
+                                href="/marketplace/orders"
+                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Package className="size-4.5 text-lab-sc shrink-0" />
+                                <span>Orders & Reviews</span>
+                              </Link>
+                            )}
+                            {features?.games !== false && (
+                              <Link
+                                href="/games/directory"
+                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Gamepad2 className="size-4.5 text-lab-sc shrink-0" />
+                                <span>Games Arcade</span>
+                              </Link>
+                            )}
+                            {features?.movies !== false && (
+                              <Link
+                                href="/movies"
+                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Clapperboard className="size-4.5 text-lab-sc shrink-0" />
+                                <span>Movies</span>
+                              </Link>
+                            )}
+                            {features?.dating !== false && (
+                              <Link
+                                href="/dating"
+                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Heart className="size-4.5 text-lab-sc shrink-0" />
+                                <span>Dating</span>
                               </Link>
                             )}
                           </div>
@@ -994,6 +1083,106 @@ export function AppShell({
                 onClick={() => {
                   setMobileHeaderMenuOpen(false);
                   router.push('/support');
+                }}
+              />
+            )}
+            {features?.pro !== false && (
+              <ActionSheetItem
+                label="Grovia Pro"
+                icon={Crown}
+                onClick={() => {
+                  setMobileHeaderMenuOpen(false);
+                  router.push('/pro');
+                }}
+              />
+            )}
+            {features?.funding !== false && (
+              <ActionSheetItem
+                label="Crowdfunding"
+                icon={HeartHandshake}
+                onClick={() => {
+                  setMobileHeaderMenuOpen(false);
+                  router.push('/funding');
+                }}
+              />
+            )}
+            {features?.offers !== false && (
+              <ActionSheetItem
+                label="Deals & Offers"
+                icon={Tag}
+                onClick={() => {
+                  setMobileHeaderMenuOpen(false);
+                  router.push('/offers');
+                }}
+              />
+            )}
+            {features?.gifts !== false && (
+              <ActionSheetItem
+                label="Gifts & Merits"
+                icon={Gift}
+                onClick={() => {
+                  setMobileHeaderMenuOpen(false);
+                  router.push('/gifts');
+                }}
+              />
+            )}
+            {features?.affiliates !== false && (
+              <ActionSheetItem
+                label="Affiliates"
+                icon={Share2}
+                onClick={() => {
+                  setMobileHeaderMenuOpen(false);
+                  router.push('/affiliates');
+                }}
+              />
+            )}
+            {features?.marketplace !== false && user && (
+              <ActionSheetItem
+                label="Orders & Reviews"
+                icon={Package}
+                onClick={() => {
+                  setMobileHeaderMenuOpen(false);
+                  router.push('/marketplace/orders');
+                }}
+              />
+            )}
+            {features?.games !== false && (
+              <ActionSheetItem
+                label="Games Arcade"
+                icon={Gamepad2}
+                onClick={() => {
+                  setMobileHeaderMenuOpen(false);
+                  router.push('/games/directory');
+                }}
+              />
+            )}
+            {features?.movies !== false && (
+              <ActionSheetItem
+                label="Movies"
+                icon={Clapperboard}
+                onClick={() => {
+                  setMobileHeaderMenuOpen(false);
+                  router.push('/movies');
+                }}
+              />
+            )}
+            {features?.dating !== false && (
+              <ActionSheetItem
+                label="Dating"
+                icon={Heart}
+                onClick={() => {
+                  setMobileHeaderMenuOpen(false);
+                  router.push('/dating');
+                }}
+              />
+            )}
+            {features?.liveStreaming !== false && (
+              <ActionSheetItem
+                label="Live Streaming"
+                icon={Radio}
+                onClick={() => {
+                  setMobileHeaderMenuOpen(false);
+                  router.push('/live-stream');
                 }}
               />
             )}

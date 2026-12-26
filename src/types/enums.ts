@@ -327,4 +327,5 @@ export enum TransactionType {
   PAYMENT = 'payment',
   REFUND = 'refund',
   ADVERTISING = 'advertising',
+  REFERRAL = 'referral',
 }

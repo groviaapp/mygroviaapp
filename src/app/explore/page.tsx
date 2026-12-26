@@ -7,13 +7,22 @@ import {
   ArrowLeft,
   BookOpen,
   Calendar,
+  Clapperboard,
+  Crown,
   Film,
   Flag,
+  Gamepad2,
+  Gift,
   GraduationCap,
+  Heart,
+  HeartHandshake,
   Images,
   LifeBuoy,
   MessageSquare,
+  Radio,
   Search,
+  Share2,
+  Tag,
   Tv,
   Users,
   UsersRound,
@@ -219,6 +228,87 @@ function ExploreContent() {
             >
               <LifeBuoy className="h-3.5 w-3.5 text-lab-sc" />
               <span>Support</span>
+            </Link>
+          )}
+          {features?.pro !== false && (
+            <Link
+              href="/pro"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
+            >
+              <Crown className="h-3.5 w-3.5 text-lab-sc" />
+              <span>Pro</span>
+            </Link>
+          )}
+          {features?.funding !== false && (
+            <Link
+              href="/funding"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
+            >
+              <HeartHandshake className="h-3.5 w-3.5 text-lab-sc" />
+              <span>Funding</span>
+            </Link>
+          )}
+          {features?.offers !== false && (
+            <Link
+              href="/offers"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
+            >
+              <Tag className="h-3.5 w-3.5 text-lab-sc" />
+              <span>Offers</span>
+            </Link>
+          )}
+          {features?.gifts !== false && (
+            <Link
+              href="/gifts"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
+            >
+              <Gift className="h-3.5 w-3.5 text-lab-sc" />
+              <span>Gifts</span>
+            </Link>
+          )}
+          {features?.affiliates !== false && (
+            <Link
+              href="/affiliates"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
+            >
+              <Share2 className="h-3.5 w-3.5 text-lab-sc" />
+              <span>Affiliates</span>
+            </Link>
+          )}
+          {features?.games !== false && (
+            <Link
+              href="/games/directory"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
+            >
+              <Gamepad2 className="h-3.5 w-3.5 text-lab-sc" />
+              <span>Arcade</span>
+            </Link>
+          )}
+          {features?.movies !== false && (
+            <Link
+              href="/movies"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
+            >
+              <Clapperboard className="h-3.5 w-3.5 text-lab-sc" />
+              <span>Movies</span>
+            </Link>
+          )}
+          {features?.dating !== false && (
+            <Link
+              href="/dating"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
+            >
+              <Heart className="h-3.5 w-3.5 text-lab-sc" />
+              <span>Dating</span>
+            </Link>
+          )}
+          {features?.liveStreaming !== false && (
+            <Link
+              href="/live-stream"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
+            >
+              <Radio className="h-3.5 w-3.5 text-lab-sc" />
+              <span>Live</span>
             </Link>
           )}
         </div>

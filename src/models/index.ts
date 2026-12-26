@@ -14,3 +14,5 @@ export * from './System';
 export * from './Community';
 export * from './RichMedia';
 export * from './Knowledge';
+export * from './Monetization';
+export * from './Entertainment';

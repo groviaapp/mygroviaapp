@@ -37,6 +37,15 @@ export interface AppSettingsMap {
     forums: boolean;
     courses: boolean;
     support: boolean;
+    pro: boolean;
+    funding: boolean;
+    offers: boolean;
+    gifts: boolean;
+    affiliates: boolean;
+    games: boolean;
+    movies: boolean;
+    dating: boolean;
+    liveStreaming: boolean;
   };
   auth: {
     captchaEnabled: boolean;
@@ -177,6 +186,15 @@ export const DEFAULT_SETTINGS: AppSettingsMap = {
     forums: true,
     courses: true,
     support: true,
+    pro: true,
+    funding: true,
+    offers: true,
+    gifts: true,
+    affiliates: true,
+    games: true,
+    movies: true,
+    dating: true,
+    liveStreaming: true,
   },
   auth: {
     captchaEnabled: false,

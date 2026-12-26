@@ -94,6 +94,15 @@ const LinkSnapshotSchema = new Schema<ILinkSnapshot>(
   { _id: false }
 );
 
+const FeelingSchema = new Schema(
+  {
+    type: { type: String, enum: ['feeling', 'activity'], required: true },
+    label: { type: String, required: true },
+    emoji: { type: String, default: '' },
+  },
+  { _id: false }
+);
+
 const PostSchema = new Schema<IPostDocument>(
   {
     legacyMysqlId: { type: Number, index: true, sparse: true },
@@ -135,15 +144,7 @@ const PostSchema = new Schema<IPostDocument>(
     },
     commentsDisabled: { type: Boolean, default: false },
     backgroundPreset: { type: String, default: null },
-    feeling: {
-      type: {
-        type: { type: String, enum: ['feeling', 'activity'], required: true },
-        label: { type: String, required: true },
-        emoji: { type: String, default: '' },
-      },
-      default: null,
-      _id: false,
-    },
+    feeling: { type: FeelingSchema, default: null },
     scheduledAt: { type: Date, default: null, index: true },
     isPaid: { type: Boolean, default: false, index: true },
     price: { type: Number, default: 0, min: 0 },

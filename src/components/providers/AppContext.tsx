@@ -102,6 +102,15 @@ export interface BootstrapConfig {
     forums?: boolean;
     courses?: boolean;
     support?: boolean;
+    pro?: boolean;
+    funding?: boolean;
+    offers?: boolean;
+    gifts?: boolean;
+    affiliates?: boolean;
+    games?: boolean;
+    movies?: boolean;
+    dating?: boolean;
+    liveStreaming?: boolean;
   };
   logos: {
     light: string;
