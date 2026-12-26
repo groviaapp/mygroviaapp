@@ -27,6 +27,9 @@ export interface AppSettingsMap {
     darkTheme: boolean;
     linkAccounts: boolean;
     switchAccounts: boolean;
+    pages: boolean;
+    groups: boolean;
+    events: boolean;
   };
   auth: {
     captchaEnabled: boolean;
@@ -157,6 +160,9 @@ export const DEFAULT_SETTINGS: AppSettingsMap = {
     darkTheme: true,
     linkAccounts: true,
     switchAccounts: true,
+    pages: true,
+    groups: true,
+    events: true,
   },
   auth: {
     captchaEnabled: false,

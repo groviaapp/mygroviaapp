@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { EyeOff, Hash, Search } from 'lucide-react';
+import { Cake, EyeOff, Hash, Search } from 'lucide-react';
 import { Avatar } from '@/components/ui/avatar';
 import { apiFetch } from '@/lib/api-client';
 import { resolveMediaUrl } from '@/lib/media-url';
@@ -36,6 +36,17 @@ interface HashtagItem {
   postsCount: number;
 }
 
+interface CelebrationPerson {
+  id: string;
+  username: string;
+  firstName: string;
+  lastName: string;
+  avatar: string;
+  verified: boolean;
+  daysUntil: number;
+  wishedByMe: boolean;
+}
+
 const rightRailCache: {
   ts: number;
   hashtags: HashtagItem[];
@@ -43,6 +54,8 @@ const rightRailCache: {
   ad: ServedAd | null;
   greeting: string;
   greetingKey: string;
+  birthdaysToday: CelebrationPerson[];
+  birthdaysUpcoming: CelebrationPerson[];
   hasData: boolean;
 } = {
   ts: 0,
@@ -51,6 +64,8 @@ const rightRailCache: {
   ad: null,
   greeting: '',
   greetingKey: '',
+  birthdaysToday: [],
+  birthdaysUpcoming: [],
   hasData: false,
 };
 
@@ -75,6 +90,13 @@ export function RightRail() {
     message: rightRailCache.greeting,
   }));
   const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
+  const [birthdaysToday, setBirthdaysToday] = useState<CelebrationPerson[]>(() =>
+    rightRailCache.hasData ? rightRailCache.birthdaysToday : []
+  );
+  const [birthdaysUpcoming, setBirthdaysUpcoming] = useState<CelebrationPerson[]>(() =>
+    rightRailCache.hasData ? rightRailCache.birthdaysUpcoming : []
+  );
+  const [wishingId, setWishingId] = useState<string | null>(null);
   const expectedGreetingKey = user?.id ? `${user.id}:${locale}` : '';
   const greeting =
     expectedGreetingKey && greetingState.key === expectedGreetingKey
@@ -92,7 +114,8 @@ export function RightRail() {
       apiFetch<{ hashtags: HashtagItem[] }>('/hashtags?limit=5').catch(() => null),
       apiFetch<SuggestedUser[] | { users: SuggestedUser[] }>('/users?mode=recommended&limit=4').catch(() => null),
       adsEnabled ? fetchAuctionAd().catch(() => null) : Promise.resolve(null),
-    ]).then(([hashRes, userRes, adRes]) => {
+      apiFetch<{ today: CelebrationPerson[]; upcoming: CelebrationPerson[] }>('/celebrations').catch(() => null),
+    ]).then(([hashRes, userRes, adRes, bdayRes]) => {
       if (hashRes?.hashtags) {
         rightRailCache.hashtags = hashRes.hashtags;
         setHashtags(hashRes.hashtags);
@@ -101,6 +124,12 @@ export function RightRail() {
         const usersList = Array.isArray(userRes) ? userRes : userRes.users || [];
         rightRailCache.suggested = usersList;
         setSuggested(usersList);
+      }
+      if (bdayRes) {
+        rightRailCache.birthdaysToday = Array.isArray(bdayRes.today) ? bdayRes.today : [];
+        rightRailCache.birthdaysUpcoming = Array.isArray(bdayRes.upcoming) ? bdayRes.upcoming : [];
+        setBirthdaysToday(rightRailCache.birthdaysToday);
+        setBirthdaysUpcoming(rightRailCache.birthdaysUpcoming);
       }
       const nextAd = adRes && adRes.id ? adRes : null;
       rightRailCache.ad = nextAd;
@@ -219,6 +248,34 @@ export function RightRail() {
     }
   }
 
+  async function handleSendWish(person: CelebrationPerson) {
+    if (!user) {
+      router.push('/auth/login');
+      return;
+    }
+    setWishingId(person.id);
+    try {
+      await apiFetch('/celebrations', {
+        method: 'POST',
+        json: {
+          recipientId: person.id,
+          message: `Happy Birthday ${person.firstName || person.username}! Wishing you a wonderful year ahead!`,
+        },
+      });
+      setBirthdaysToday((prev) =>
+        prev.map((p) => (p.id === person.id ? { ...p, wishedByMe: true } : p))
+      );
+      rightRailCache.birthdaysToday = rightRailCache.birthdaysToday.map((p) =>
+        p.id === person.id ? { ...p, wishedByMe: true } : p
+      );
+      success(`Sent birthday wish to @${person.username}`);
+    } catch (err) {
+      error('Could not send wish', err instanceof Error ? err.message : undefined);
+    } finally {
+      setWishingId(null);
+    }
+  }
+
   function handleAdClick(adItem: ServedAd) {
     trackAdClick(adItem.id);
     window.open(adItem.targetUrl, '_blank', 'noopener,noreferrer');
@@ -330,9 +387,66 @@ export function RightRail() {
               })}
             </div>
             <div>
-              <Link href="/explore" className="text-par-m hover:underline text-lab-sc cursor-pointer">
+              <Link href="/people" className="text-par-m hover:underline text-lab-sc cursor-pointer">
                 More suggestions
               </Link>
+            </div>
+          </div>
+        )}
+
+        {/* Compact Birthdays Widget (only renders when birthdays exist) */}
+        {user && (birthdaysToday.length > 0 || birthdaysUpcoming.length > 0) && (
+          <div className="mb-4">
+            <div className="mb-2 flex items-center gap-1.5">
+              <Cake className="size-4 text-brand-900 shrink-0" />
+              <h5 className="text-lab-pr2 font-semibold text-par-l">Birthdays</h5>
+            </div>
+            <div className="divide-y divide-bord-tr">
+              {birthdaysToday.slice(0, 3).map((person) => (
+                <div key={person.id} className="flex items-center justify-between gap-2 py-2.5">
+                  <Link href={`/@${person.username}`} className="flex items-center gap-2 min-w-0">
+                    <Avatar src={person.avatar} alt={person.username} verified={person.verified} size="sm" />
+                    <div className="min-w-0">
+                      <p className="text-par-n font-semibold text-lab-pr2 truncate">
+                        {person.firstName} {person.lastName}
+                      </p>
+                      <p className="text-cap-s text-brand-900 font-medium">Today</p>
+                    </div>
+                  </Link>
+                  <button
+                    type="button"
+                    disabled={person.wishedByMe || wishingId === person.id}
+                    onClick={() => handleSendWish(person)}
+                    className={`shrink-0 rounded-full px-3 py-1 text-cap-l font-semibold cursor-pointer disabled:opacity-60 ${
+                      person.wishedByMe
+                        ? 'bg-fill-qt text-lab-sc border border-bord-pr'
+                        : 'bg-lab-pr2 text-bg-pr border border-lab-pr2'
+                    }`}
+                  >
+                    {person.wishedByMe ? 'Wished' : 'Wish'}
+                  </button>
+                </div>
+              ))}
+              {birthdaysToday.length === 0 &&
+                birthdaysUpcoming.slice(0, 3).map((person) => (
+                  <Link
+                    key={person.id}
+                    href={`/@${person.username}`}
+                    className="flex items-center justify-between gap-2 py-2.5 hover:opacity-80 transition-opacity"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Avatar src={person.avatar} alt={person.username} verified={person.verified} size="sm" />
+                      <div className="min-w-0">
+                        <p className="text-par-n font-semibold text-lab-pr2 truncate">
+                          {person.firstName} {person.lastName}
+                        </p>
+                        <p className="text-cap-s text-lab-sc">
+                          In {person.daysUntil} {person.daysUntil === 1 ? 'day' : 'days'}
+                        </p>
+                      </div>
+                    </div>
+                  </Link>
+                ))}
             </div>
           </div>
         )}

@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Search, Users } from 'lucide-react';
+import { ArrowLeft, Calendar, Flag, Search, Users, UsersRound } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { FeedList } from '@/components/feed/FeedList';
 import { FeedAdCard } from '@/components/ads/FeedAdCard';
@@ -12,6 +12,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { apiFetch } from '@/lib/api-client';
+import { useApp } from '@/components/providers/AppContext';
 import { useToast } from '@/components/providers/ToastProvider';
 
 interface UserResult {
@@ -27,7 +28,9 @@ interface UserResult {
 function ExploreContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { bootstrap } = useApp();
   const { success, error } = useToast();
+  const features = bootstrap?.config?.features;
 
   const initialQ = searchParams.get('q') || '';
   const initialTag = searchParams.get('tag') || '';
@@ -105,6 +108,42 @@ function ExploreContent() {
               className="w-full h-10 rounded-full bg-transparent pl-10 pr-4 text-par-n text-lab-pr placeholder:text-lab-tr outline-hidden"
             />
           </form>
+        </div>
+        <div className="px-4 pb-2.5 flex items-center gap-2 overflow-x-auto hidden-scroll">
+          {features?.pages !== false && (
+            <Link
+              href="/pages"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
+            >
+              <Flag className="h-3.5 w-3.5 text-lab-sc" />
+              <span>Pages</span>
+            </Link>
+          )}
+          {features?.groups !== false && (
+            <Link
+              href="/groups"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
+            >
+              <UsersRound className="h-3.5 w-3.5 text-lab-sc" />
+              <span>Groups</span>
+            </Link>
+          )}
+          {features?.events !== false && (
+            <Link
+              href="/events"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
+            >
+              <Calendar className="h-3.5 w-3.5 text-lab-sc" />
+              <span>Events</span>
+            </Link>
+          )}
+          <Link
+            href="/people"
+            className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
+          >
+            <Users className="h-3.5 w-3.5 text-lab-sc" />
+            <span>People</span>
+          </Link>
         </div>
         {initialTag && (
           <div className="px-4 pb-2.5 flex items-center justify-between text-cap-l text-lab-pr2">

@@ -36,6 +36,9 @@ export interface IPostDocument extends Document {
   legacyMysqlId?: number;
   hashId: string;
   userId: Types.ObjectId;
+  pageId?: Types.ObjectId | null;
+  groupId?: Types.ObjectId | null;
+  eventId?: Types.ObjectId | null;
   quotePostId?: Types.ObjectId | null;
   isQuoting: boolean;
   title: string;
@@ -82,6 +85,9 @@ const PostSchema = new Schema<IPostDocument>(
     legacyMysqlId: { type: Number, index: true, sparse: true },
     hashId: { type: String, required: true, unique: true },
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    pageId: { type: Schema.Types.ObjectId, ref: 'CommunityPage', default: null, index: true },
+    groupId: { type: Schema.Types.ObjectId, ref: 'CommunityGroup', default: null, index: true },
+    eventId: { type: Schema.Types.ObjectId, ref: 'CommunityEvent', default: null, index: true },
     quotePostId: { type: Schema.Types.ObjectId, ref: 'Post', default: null, index: true },
     isQuoting: { type: Boolean, default: false },
     title: { type: String, default: '', trim: true },

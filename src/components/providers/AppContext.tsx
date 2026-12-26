@@ -92,6 +92,9 @@ export interface BootstrapConfig {
     businessAccounts: boolean;
     aiTranslation: boolean;
     aiComposeEnabled?: boolean;
+    pages?: boolean;
+    groups?: boolean;
+    events?: boolean;
   };
   logos: {
     light: string;

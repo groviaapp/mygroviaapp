@@ -8,11 +8,13 @@ import {
   Bookmark,
   Briefcase,
   Building2,
+  Calendar,
   ChevronDown,
   CirclePlus,
   Compass,
   Download,
   FilePlus2,
+  Flag,
   Gamepad2,
   Hash,
   Home,
@@ -33,6 +35,7 @@ import {
   TrendingUp,
   User as UserIcon,
   Users,
+  UsersRound,
   Wallet,
 } from 'lucide-react';
 import { useApp } from '@/components/providers/AppContext';
@@ -489,6 +492,43 @@ export function AppShell({
                           )}
 
                           <div className="py-1">
+                            {features?.pages !== false && (
+                              <Link
+                                href="/pages"
+                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Flag className="size-4.5 text-lab-sc shrink-0" />
+                                <span>Pages</span>
+                              </Link>
+                            )}
+                            {features?.groups !== false && (
+                              <Link
+                                href="/groups"
+                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <UsersRound className="size-4.5 text-lab-sc shrink-0" />
+                                <span>Groups</span>
+                              </Link>
+                            )}
+                            {features?.events !== false && (
+                              <Link
+                                href="/events"
+                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Calendar className="size-4.5 text-lab-sc shrink-0" />
+                                <span>Events</span>
+                              </Link>
+                            )}
+                            <Link
+                              href="/people"
+                              className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                            >
+                              <Users className="size-4.5 text-lab-sc shrink-0" />
+                              <span>People</span>
+                            </Link>
+                          </div>
+
+                          <div className="py-1">
                             {user && (
                               <>
                                 {features?.businessAccounts !== false && (
@@ -778,6 +818,47 @@ export function AppShell({
       {/* Mobile Full Screen Directory HeaderMenu ActionSheet (HeaderMenu.vue) */}
       <ActionSheet open={mobileHeaderMenuOpen} onClose={() => setMobileHeaderMenuOpen(false)}>
         <div className="space-y-4">
+          <ActionSheetGroup>
+            {features?.pages !== false && (
+              <ActionSheetItem
+                label="Pages"
+                icon={Flag}
+                onClick={() => {
+                  setMobileHeaderMenuOpen(false);
+                  router.push('/pages');
+                }}
+              />
+            )}
+            {features?.groups !== false && (
+              <ActionSheetItem
+                label="Groups"
+                icon={UsersRound}
+                onClick={() => {
+                  setMobileHeaderMenuOpen(false);
+                  router.push('/groups');
+                }}
+              />
+            )}
+            {features?.events !== false && (
+              <ActionSheetItem
+                label="Events"
+                icon={Calendar}
+                onClick={() => {
+                  setMobileHeaderMenuOpen(false);
+                  router.push('/events');
+                }}
+              />
+            )}
+            <ActionSheetItem
+              label="People"
+              icon={Users}
+              onClick={() => {
+                setMobileHeaderMenuOpen(false);
+                router.push('/people');
+              }}
+            />
+          </ActionSheetGroup>
+
           <ActionSheetGroup>
             <ActionSheetItem
               label="Games (Tic-Tac-Toe)"
