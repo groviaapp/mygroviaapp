@@ -1,0 +1,305 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { Loader2, Smile, UserCheck, UserPlus } from 'lucide-react';
+import { Modal } from '@/components/ui/modal';
+import { Avatar, VerifiedBadge } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
+import {
+  NOVA_REACTIONS,
+  NovaReactionIcon,
+} from '@/components/ui/reaction-picker';
+import { apiFetch } from '@/lib/api-client';
+import { useApp } from '@/components/providers/AppContext';
+import { useToast } from '@/components/providers/ToastProvider';
+import { cn, formatCompactNumber } from '@/lib/utils';
+
+interface ReactorItem {
+  id: string;
+  username: string;
+  firstName: string;
+  lastName: string;
+  avatar: string;
+  verified: boolean;
+  bio?: string;
+  unifiedId: string;
+  nativeSymbol: string;
+  isFollowing: boolean;
+  isSelf: boolean;
+}
+
+interface WhoReactedResponse {
+  counts: {
+    all: number;
+    byUnifiedId: Record<string, number>;
+  };
+  users: ReactorItem[];
+  page: number;
+  hasMore: boolean;
+}
+
+/**
+ * Exact Social-Node Nova "Who Reacted" modal (`ajax.who_reacts.ejs`)
+ * styled with Grovia design tokens.
+ */
+export function WhoReactedModal({
+  open,
+  onClose,
+  postId,
+  targetType = 'post',
+  commentId,
+  initialFilter = 'all',
+}: {
+  open: boolean;
+  onClose: () => void;
+  postId: string;
+  targetType?: 'post' | 'comment';
+  commentId?: string;
+  initialFilter?: string;
+}) {
+  const { user } = useApp();
+  const { error } = useToast();
+
+  const [activeTab, setActiveTab] = useState<string>(initialFilter);
+  const [counts, setCounts] = useState<{ all: number; byUnifiedId: Record<string, number> }>({
+    all: 0,
+    byUnifiedId: {},
+  });
+  const [users, setUsers] = useState<ReactorItem[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [followingBusy, setFollowingBusy] = useState<Record<string, boolean>>({});
+
+  const fetchReactors = useCallback(
+    async (filter: string, pageNum: number, append: boolean) => {
+      if (!postId) return;
+      if (append) setLoadingMore(true);
+      else setLoading(true);
+      try {
+        const qs = new URLSearchParams({
+          targetType,
+          reaction: filter,
+          page: String(pageNum),
+          limit: '25',
+        });
+        if (targetType === 'comment' && commentId) {
+          qs.set('commentId', commentId);
+        }
+        const res = await apiFetch<WhoReactedResponse>(`/posts/${postId}/react?${qs.toString()}`);
+        setCounts(res.counts || { all: 0, byUnifiedId: {} });
+        setHasMore(Boolean(res.hasMore));
+        setPage(pageNum);
+        setUsers((prev) => (append ? [...prev, ...(res.users || [])] : res.users || []));
+      } catch {
+        if (!append) setUsers([]);
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [postId, targetType, commentId]
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    setActiveTab(initialFilter);
+    void fetchReactors(initialFilter, 1, false);
+  }, [open, initialFilter, fetchReactors]);
+
+  function handleSelectTab(nextTab: string) {
+    setActiveTab(nextTab);
+    void fetchReactors(nextTab, 1, false);
+  }
+
+  async function handleToggleFollow(reactor: ReactorItem) {
+    if (!user) {
+      error('Please sign in to follow users');
+      return;
+    }
+    if (followingBusy[reactor.id]) return;
+    setFollowingBusy((prev) => ({ ...prev, [reactor.id]: true }));
+    const prevFollowing = reactor.isFollowing;
+    setUsers((prev) =>
+      prev.map((u) => (u.id === reactor.id ? { ...u, isFollowing: !prevFollowing } : u))
+    );
+    try {
+      const res = await apiFetch<{ status?: string }>('/relations', {
+        method: 'POST',
+        json: { action: 'follow', targetUserId: reactor.id },
+      });
+      const nowFollowing = res.status === 'following' || res.status === 'requested';
+      setUsers((prev) =>
+        prev.map((u) => (u.id === reactor.id ? { ...u, isFollowing: nowFollowing } : u))
+      );
+    } catch {
+      setUsers((prev) =>
+        prev.map((u) => (u.id === reactor.id ? { ...u, isFollowing: prevFollowing } : u))
+      );
+    } finally {
+      setFollowingBusy((prev) => ({ ...prev, [reactor.id]: false }));
+    }
+  }
+
+  const visibleReactionTabs = NOVA_REACTIONS.filter(
+    (r) => (counts.byUnifiedId[r.unifiedId] || 0) > 0 || activeTab === r.unifiedId
+  );
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Reactions"
+      maxWidthClass="max-w-md"
+      bodyClassName="p-0 flex flex-col"
+    >
+      {/* Nova Horizontal Tab Strip (All + active reactions with colored bottom indicators) */}
+      <div className="shrink-0 border-b border-bord-pr px-3 overflow-x-auto hidden-scroll">
+        <div className="flex items-center gap-1" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'all'}
+            onClick={() => handleSelectTab('all')}
+            className={cn(
+              'relative h-11 shrink-0 inline-flex items-center gap-1.5 px-3 text-par-s font-semibold transition-colors cursor-pointer',
+              activeTab === 'all' ? 'text-lab-pr' : 'text-lab-sc hover:text-lab-pr'
+            )}
+          >
+            <span>All</span>
+            <span className="text-cap-l text-lab-sc tabular-nums">
+              {formatCompactNumber(counts.all)}
+            </span>
+            {activeTab === 'all' && (
+              <span className="absolute inset-x-1.5 bottom-0 h-0.5 rounded-full bg-brand-900" />
+            )}
+          </button>
+
+          {visibleReactionTabs.map((rx) => {
+            const selected = activeTab === rx.unifiedId;
+            const cnt = counts.byUnifiedId[rx.unifiedId] || 0;
+            return (
+              <button
+                key={rx.key}
+                type="button"
+                role="tab"
+                title={rx.title}
+                aria-selected={selected}
+                onClick={() => handleSelectTab(rx.unifiedId)}
+                className={cn(
+                  'relative h-11 shrink-0 inline-flex items-center gap-1.5 px-3 text-par-s font-semibold transition-colors cursor-pointer',
+                  selected ? 'text-lab-pr' : 'text-lab-sc hover:text-lab-pr'
+                )}
+              >
+                <NovaReactionIcon unifiedId={rx.unifiedId} size={20} className="size-5" />
+                <span className="text-cap-l text-lab-sc tabular-nums">
+                  {formatCompactNumber(cnt)}
+                </span>
+                {selected && (
+                  <span
+                    className="absolute inset-x-1.5 bottom-0 h-0.5 rounded-full"
+                    style={{ backgroundColor: rx.color }}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Reactors List */}
+      <div className="max-h-[60dvh] overflow-y-auto px-3 py-2">
+        {loading ? (
+          <div className="flex items-center justify-center py-12 text-lab-sc gap-2">
+            <Loader2 className="size-5 animate-spin text-brand-900" />
+            <span className="text-par-s">Loading reactions...</span>
+          </div>
+        ) : users.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-12 text-center text-lab-sc gap-2">
+            <span className="flex size-12 items-center justify-center rounded-full bg-fill-qt text-lab-tr">
+              <Smile className="size-6" />
+            </span>
+            <p className="text-par-s font-medium">No reactions yet</p>
+          </div>
+        ) : (
+          <ul className="m-0 list-none p-0 flex flex-col gap-0.5">
+            {users.map((u) => {
+              const fullName = `${u.firstName} ${u.lastName}`.trim() || `@${u.username}`;
+              return (
+                <li
+                  key={`${u.id}-${u.unifiedId}`}
+                  className="flex items-center gap-3 rounded-2xl px-2 py-2 hover:bg-fill-qt/60 transition-colors"
+                >
+                  <Link
+                    href={`/@${encodeURIComponent(u.username)}`}
+                    onClick={onClose}
+                    className="relative shrink-0"
+                  >
+                    <Avatar src={u.avatar} alt={u.username} size="sm" className="!size-10" />
+                    <span className="absolute -bottom-0.5 -right-0.5 flex size-[18px] items-center justify-center rounded-full bg-bg-pr p-0.5 ring-1 ring-bg-pr shadow-2xs">
+                      <NovaReactionIcon
+                        unifiedId={u.unifiedId}
+                        nativeSymbol={u.nativeSymbol}
+                        size={14}
+                        className="size-3.5"
+                      />
+                    </span>
+                  </Link>
+
+                  <Link
+                    href={`/@${encodeURIComponent(u.username)}`}
+                    onClick={onClose}
+                    className="min-w-0 flex-1"
+                  >
+                    <span className="flex items-center gap-1 text-par-s font-semibold text-lab-pr truncate">
+                      <span className="truncate">{fullName}</span>
+                      {u.verified && <VerifiedBadge />}
+                    </span>
+                    <span className="block text-cap-s text-lab-sc truncate">@{u.username}</span>
+                  </Link>
+
+                  {!u.isSelf && user && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={u.isFollowing ? 'outline' : 'primary'}
+                      disabled={Boolean(followingBusy[u.id])}
+                      onClick={() => void handleToggleFollow(u)}
+                      className="shrink-0 h-8 px-3 text-cap-s"
+                    >
+                      {u.isFollowing ? (
+                        <>
+                          <UserCheck className="size-3.5" /> Following
+                        </>
+                      ) : (
+                        <>
+                          <UserPlus className="size-3.5" /> Follow
+                        </>
+                      )}
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {hasMore && !loading && (
+          <div className="pt-2 pb-1 flex justify-center">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              loading={loadingMore}
+              onClick={() => void fetchReactors(activeTab, page + 1, true)}
+            >
+              Load more
+            </Button>
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}

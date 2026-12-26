@@ -27,6 +27,7 @@ import {
   Play,
   Repeat2,
   Share2,
+  Smile,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -51,8 +52,9 @@ import {
   NovaReactionIcon,
 } from '@/components/ui/reaction-picker';
 import { FeedVideoPlayer } from '@/components/feed/FeedVideoPlayer';
+import { WhoReactedModal } from '@/components/feed/WhoReactedModal';
 import { getPostBackgroundPreset } from '@/lib/post-presets';
-import { cn } from '@/lib/utils';
+import { cn, formatCompactNumber } from '@/lib/utils';
 
 export interface SerializedMedia {
   id?: string;
@@ -258,9 +260,9 @@ export function PostCard({
     Array<{ unifiedId: string; nativeSymbol: string; count: number }>
   >(post.reactionSummary || []);
   const [reactionBarOpen, setReactionBarOpen] = useState(false);
+  const [whoReactedOpen, setWhoReactedOpen] = useState(false);
+  const reactionWrapperRef = useRef<HTMLDivElement>(null);
   const reactionHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const reactionLongPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const longPressTriggeredRef = useRef(false);
   const [commentsCount, setCommentsCount] = useState(post.commentsCount || 0);
   const [repostsCount, setRepostsCount] = useState(post.repostsCount || 0);
   const [reposted, setReposted] = useState(Boolean(post.viewerReposted));
@@ -459,6 +461,34 @@ export function PostCard({
     }
   }
 
+  // Close Nova floating reaction picker on outside click or page scroll (exact post.js behavior)
+  useEffect(() => {
+    if (!reactionBarOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (reactionWrapperRef.current && !reactionWrapperRef.current.contains(e.target as Node)) {
+        setReactionBarOpen(false);
+      }
+    };
+    let lastScrollY = window.scrollY;
+    const onScroll = () => {
+      if (Math.abs(window.scrollY - lastScrollY) > 6) {
+        lastScrollY = window.scrollY;
+        setReactionBarOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setReactionBarOpen(false);
+    };
+    document.addEventListener('click', onDocClick);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('click', onDocClick);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [reactionBarOpen]);
+
   function openReactionBar() {
     if (reactionHideTimerRef.current) {
       clearTimeout(reactionHideTimerRef.current);
@@ -471,7 +501,7 @@ export function PostCard({
     if (reactionHideTimerRef.current) clearTimeout(reactionHideTimerRef.current);
     reactionHideTimerRef.current = setTimeout(() => {
       setReactionBarOpen(false);
-    }, 180);
+    }, 200);
   }
 
   async function toggleReaction(unifiedId?: string, nativeSymbol?: string) {
@@ -479,15 +509,16 @@ export function PostCard({
       error('Please sign in to react');
       return;
     }
-    const targetId = unifiedId || viewerReactions[0] || DEFAULT_REACTION_ID;
+    const prevId = viewerReactions[0] || null;
+    const targetId = unifiedId || prevId || DEFAULT_REACTION_ID;
     const def = getNovaReactionById(targetId) || NOVA_REACTIONS[0];
     const targetSymbol = nativeSymbol || def.nativeSymbol;
 
     const prevReactions = viewerReactions;
     const prevCount = reactionsCount;
     const prevSummary = reactionSummary;
-    const isAlreadySame = prevReactions.includes(targetId);
-    const hadAnyReaction = prevReactions.length > 0;
+    const isAlreadySame = prevId === targetId;
+    const hadAnyReaction = Boolean(prevId);
 
     const nextReactions = isAlreadySame ? [] : [targetId];
     const nextCount = isAlreadySame
@@ -496,9 +527,32 @@ export function PostCard({
         ? prevCount
         : prevCount + 1;
 
+    // Optimistically update stacked reaction summary just like Social-Node Nova
+    const summaryMap = new Map<string, { unifiedId: string; nativeSymbol: string; count: number }>();
+    for (const item of prevSummary) {
+      summaryMap.set(item.unifiedId, { ...item });
+    }
+    if (prevId) {
+      const prevEntry = summaryMap.get(prevId);
+      if (prevEntry) {
+        prevEntry.count = Math.max(0, prevEntry.count - 1);
+        if (prevEntry.count === 0) summaryMap.delete(prevId);
+      }
+    }
+    if (!isAlreadySame) {
+      const existing = summaryMap.get(targetId);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        summaryMap.set(targetId, { unifiedId: targetId, nativeSymbol: targetSymbol, count: 1 });
+      }
+    }
+    const nextSummary = Array.from(summaryMap.values()).sort((a, b) => b.count - a.count);
+
     setReactionBarOpen(false);
     setViewerReactions(nextReactions);
     setReactionsCount(nextCount);
+    setReactionSummary(nextSummary);
 
     try {
       const res = await apiFetch<{
@@ -1708,28 +1762,76 @@ export function PostCard({
           );
         })()}
 
+        {/* Social-Node Nova Reactions Stats Row (clickable to open Who Reacted modal) */}
+        {reactionsCount > 0 && (() => {
+          const activeReactionForFallback: NovaReactionDef =
+            (viewerReactions.length > 0 && getNovaReactionById(viewerReactions[0])) || NOVA_REACTIONS[0];
+          const stackedIcons =
+            reactionSummary.filter((r) => (r.count || 0) > 0).length > 0
+              ? [...reactionSummary]
+                  .filter((r) => (r.count || 0) > 0)
+                  .sort((a, b) => (b.count || 0) - (a.count || 0))
+                  .slice(0, 4)
+              : [
+                  {
+                    unifiedId: activeReactionForFallback.unifiedId,
+                    nativeSymbol: activeReactionForFallback.nativeSymbol,
+                    count: reactionsCount,
+                  },
+                ];
+          return (
+            <div className="flex items-center justify-between pt-1 text-cap-l text-lab-sc">
+              <button
+                type="button"
+                onClick={() => setWhoReactedOpen(true)}
+                className="group/reactions -mx-1.5 -my-1 inline-flex items-center rounded-full px-1.5 py-1 transition-colors hover:bg-fill-qt cursor-pointer"
+                title="View who reacted"
+                aria-label={`${reactionsCount} reactions, view who reacted`}
+              >
+                <span className="inline-flex items-center">
+                  {stackedIcons.map((rx, idx) => (
+                    <span
+                      key={rx.unifiedId}
+                      style={{ zIndex: 10 - idx }}
+                      className="relative -ml-1 first:ml-0 inline-flex size-[20px] items-center justify-center rounded-full bg-bg-pr p-0.5 transition-colors group-hover/reactions:bg-fill-qt"
+                    >
+                      <NovaReactionIcon
+                        unifiedId={rx.unifiedId}
+                        nativeSymbol={rx.nativeSymbol}
+                        size={16}
+                        className="size-4"
+                      />
+                    </span>
+                  ))}
+                </span>
+                <span className="ml-1.5 text-cap-l font-medium text-lab-sc transition-colors group-hover/reactions:text-lab-pr tabular-nums">
+                  {formatCompactNumber(reactionsCount)}
+                </span>
+              </button>
+            </div>
+          );
+        })()}
+
         {/* Engagement Bar with Social-Node Nova Floating Reactions */}
-        <div className="flex items-center justify-between pt-2.5 mt-1 border-t border-bord-tr text-lab-sc">
+        <div className="flex items-center justify-between pt-2 mt-1 border-t border-bord-tr text-lab-sc">
           {(() => {
             const activeReaction: NovaReactionDef | null =
               viewerReactions.length > 0
                 ? getNovaReactionById(viewerReactions[0]) || NOVA_REACTIONS[0]
                 : null;
-            const topReactionIcons = (
-              reactionSummary.length > 0
-                ? [...reactionSummary]
-                    .sort((a, b) => (b.count || 0) - (a.count || 0))
-                    .slice(0, 3)
-                : activeReaction
-                  ? [{ unifiedId: activeReaction.unifiedId, nativeSymbol: activeReaction.nativeSymbol, count: reactionsCount }]
-                  : []
-            );
 
             return (
               <div
+                ref={reactionWrapperRef}
                 className="relative inline-flex items-center"
-                onMouseEnter={openReactionBar}
-                onMouseLeave={scheduleCloseReactionBar}
+                onMouseEnter={() => {
+                  if (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches) return;
+                  openReactionBar();
+                }}
+                onMouseLeave={() => {
+                  if (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches) return;
+                  scheduleCloseReactionBar();
+                }}
               >
                 {reactionBarOpen && (
                   <div className="absolute bottom-full left-0 pb-2 z-40">
@@ -1744,52 +1846,29 @@ export function PostCard({
 
                 <button
                   type="button"
-                  onTouchStart={() => {
-                    longPressTriggeredRef.current = false;
-                    if (reactionLongPressRef.current) clearTimeout(reactionLongPressRef.current);
-                    reactionLongPressRef.current = setTimeout(() => {
-                      longPressTriggeredRef.current = true;
-                      setReactionBarOpen(true);
-                    }, 320);
-                  }}
-                  onTouchEnd={() => {
-                    if (reactionLongPressRef.current) {
-                      clearTimeout(reactionLongPressRef.current);
-                      reactionLongPressRef.current = null;
-                    }
-                  }}
-                  onClick={() => {
-                    if (longPressTriggeredRef.current) {
-                      longPressTriggeredRef.current = false;
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const isTouch =
+                      typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+                    if (isTouch) {
+                      setReactionBarOpen((prev) => !prev);
                       return;
                     }
                     void toggleReaction();
                   }}
                   style={activeReaction ? { color: activeReaction.color } : undefined}
                   className={cn(
-                    'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-par-s font-semibold hover:bg-fill-tr hover:text-lab-pr transition-colors cursor-pointer select-none',
-                    liked && 'font-bold'
+                    'group/action inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-par-s font-medium hover:bg-fill-tr hover:text-lab-pr transition-colors cursor-pointer select-none active:scale-95',
+                    liked && 'font-semibold'
                   )}
                   aria-label={activeReaction ? `Remove ${activeReaction.title} reaction` : 'React to post'}
                 >
                   {activeReaction ? (
-                    <NovaReactionIcon unifiedId={activeReaction.unifiedId} size={19} className="size-[19px]" />
+                    <NovaReactionIcon unifiedId={activeReaction.unifiedId} size={20} className="size-5" />
                   ) : (
-                    <Heart className="h-[18px] w-[18px]" />
+                    <Smile className="size-[19px] transition-transform duration-200 ease-out group-hover/action:-rotate-6 group-hover/action:scale-110" />
                   )}
-                  {topReactionIcons.length > 1 && (
-                    <span className="inline-flex items-center -space-x-1 ml-0.5">
-                      {topReactionIcons.map((rx) => (
-                        <span
-                          key={rx.unifiedId}
-                          className="inline-flex size-4 items-center justify-center rounded-full bg-bg-pr ring-1 ring-bg-pr"
-                        >
-                          <NovaReactionIcon unifiedId={rx.unifiedId} nativeSymbol={rx.nativeSymbol} size={14} className="size-3.5" />
-                        </span>
-                      ))}
-                    </span>
-                  )}
-                  <span>{reactionsCount}</span>
+                  <span>{activeReaction ? activeReaction.title : 'React'}</span>
                 </button>
               </div>
             );
@@ -2052,6 +2131,13 @@ export function PostCard({
           </Button>
         </div>
       </Modal>
+
+      <WhoReactedModal
+        open={whoReactedOpen}
+        onClose={() => setWhoReactedOpen(false)}
+        postId={postTargetId}
+        targetType="post"
+      />
 
       <ReportModal
         open={reportOpen}

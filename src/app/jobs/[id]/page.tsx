@@ -340,7 +340,7 @@ export default function JobDetailPage() {
                 className="text-cap-l block w-full"
               />
               {uploadingResume ? (
-                <p className="text-cap-s text-brand-900">Uploading resume to Cloudflare R2...</p>
+                <p className="text-cap-s text-brand-900">Uploading resume...</p>
               ) : resumeFilename ? (
                 <p className="text-cap-s text-green-900 font-medium">Attached: {resumeFilename}</p>
               ) : null}

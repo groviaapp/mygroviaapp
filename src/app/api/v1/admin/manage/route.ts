@@ -562,7 +562,7 @@ export async function GET(req: NextRequest) {
         integrations: {
           mongodb: Boolean(process.env.MONGODB_URI),
           firebaseAdmin: Boolean(process.env.FIREBASE_PROJECT_ID),
-          cloudflareR2: Boolean(process.env.R2_ACCESS_KEY_ID),
+          cloudMediaStorage: Boolean(process.env.R2_ACCESS_KEY_ID),
           redis: Boolean(process.env.REDIS_URL),
           ipinfo: Boolean(process.env.IPINFO_TOKEN),
           libretranslate: process.env.TRANSLATION_SERVICE !== 'disabled',

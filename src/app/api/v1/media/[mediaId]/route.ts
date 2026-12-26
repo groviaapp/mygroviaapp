@@ -24,7 +24,7 @@ export async function GET(
     }
 
     if (!isR2Configured()) {
-      throw new NotFoundError('R2 storage is not configured.');
+      throw new NotFoundError('Media storage is not configured.');
     }
 
     const downloadUrl = await createPresignedDownloadUrl(media.r2Key, 900, filename);

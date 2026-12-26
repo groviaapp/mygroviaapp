@@ -7,7 +7,7 @@ export async function GET() {
       title: 'Grovia Next.js REST API',
       version: '2.1.0',
       description:
-        'Full-stack social media platform API powered by Next.js App Router, MongoDB Atlas, Firebase Auth, Cloudflare R2, FCM, and Socket.IO.',
+        'Full-stack social media platform API powered by Next.js App Router, MongoDB Atlas, Firebase Auth, Cloud Media Storage, FCM, and Socket.IO.',
     },
     servers: [{ url: '/api/v1' }],
     components: {
@@ -67,8 +67,8 @@ export async function GET() {
         get: { summary: 'List notifications' },
         patch: { summary: 'Mark notifications as read' },
       },
-      '/media/presign': { post: { summary: 'Create presigned Cloudflare R2 upload URL' } },
-      '/media/complete': { post: { summary: 'Verify R2 upload and finalize Media record' } },
+      '/media/presign': { post: { summary: 'Create presigned media upload URL' } },
+      '/media/complete': { post: { summary: 'Verify media upload and finalize Media record' } },
     },
   };
 

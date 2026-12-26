@@ -55,6 +55,8 @@ export function abbreviateNumber(num: number): string {
   return `${(num / 1_000_000_000).toFixed(1).replace(/\.0$/, '')}B`;
 }
 
+export const formatCompactNumber = abbreviateNumber;
+
 export function truncateText(text: string, maxLength = 140): string {
   if (!text || text.length <= maxLength) return text;
   return `${text.slice(0, maxLength).trimEnd()}...`;

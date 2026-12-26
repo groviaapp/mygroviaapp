@@ -121,7 +121,7 @@ export const enDictionary = {
     currencies: 'Currencies',
     categories: 'Categories',
     pages: 'Static Pages',
-    storage: 'Storage & R2',
+    storage: 'Media Storage',
     config: 'System Config',
     logs: 'Audit & System Logs',
   },

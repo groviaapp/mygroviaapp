@@ -2,12 +2,15 @@ import crypto from 'crypto';
 import { NextRequest } from 'next/server';
 import { Types } from 'mongoose';
 import { z } from 'zod';
-import { requireAuth } from '@/lib/auth/session';
+import { getOptionalAuth, requireAuth } from '@/lib/auth/session';
 import { apiError, apiSuccess, NotFoundError, ValidationError } from '@/lib/api-response';
 import { Bookmark, Comment, Post, Reaction } from '@/models/Post';
+import { Follow } from '@/models/SocialGraph';
 import { User } from '@/models/User';
-import { PostStatus, PostType } from '@/types/enums';
+import { FollowStatus, PostStatus, PostType } from '@/types/enums';
 import { encodeId, isObjectIdLike } from '@/lib/hashids';
+import { resolveMediaUrl } from '@/lib/media-url';
+import { connectDB } from '@/lib/db';
 import { dispatchNotification } from '@/services/notification.service';
 import { emitToPost } from '@/lib/realtime-emitter';
 import { publishFeedRealtimeEvent, publishPostRealtimeEvent } from '@/lib/firebase/realtime';
@@ -21,6 +24,137 @@ const interactSchema = z.object({
   choiceId: z.string().optional(),
   choiceIndex: z.number().int().min(0).optional(),
 });
+
+export async function GET(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    await connectDB();
+    const { id } = await context.params;
+    const { searchParams } = new URL(req.url);
+    const targetType = searchParams.get('targetType') === 'comment' ? 'comment' : 'post';
+    const commentId = searchParams.get('commentId') || '';
+    const reactionFilter = (searchParams.get('reaction') || 'all').trim().toLowerCase();
+    const page = Math.max(1, Number(searchParams.get('page') || 1));
+    const limit = Math.min(50, Math.max(1, Number(searchParams.get('limit') || 25)));
+
+    const post = await Post.findOne(isObjectIdLike(id) ? { _id: id } : { hashId: id })
+      .select('_id')
+      .lean();
+    if (!post) throw new NotFoundError('Publication not found.');
+
+    const targetObjId =
+      targetType === 'comment' && commentId && isObjectIdLike(commentId)
+        ? new Types.ObjectId(commentId)
+        : post._id;
+
+    const authCtx = await getOptionalAuth(req);
+    const viewerId = authCtx?.user?._id ? String(authCtx.user._id) : null;
+
+    const [agg, totalFiltered, rows] = await Promise.all([
+      Reaction.aggregate([
+        { $match: { targetType, targetId: targetObjId } },
+        {
+          $group: {
+            _id: '$unifiedId',
+            nativeSymbol: { $first: '$nativeSymbol' },
+            count: { $sum: 1 },
+          },
+        },
+        { $sort: { count: -1 } },
+      ]),
+      Reaction.countDocuments({
+        targetType,
+        targetId: targetObjId,
+        ...(reactionFilter !== 'all' ? { unifiedId: reactionFilter } : {}),
+      }),
+      Reaction.find({
+        targetType,
+        targetId: targetObjId,
+        ...(reactionFilter !== 'all' ? { unifiedId: reactionFilter } : {}),
+      })
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .populate('userId', 'username firstName lastName avatar verified bio')
+        .lean(),
+    ]);
+
+    const byUnifiedId: Record<string, number> = {};
+    let totalAll = 0;
+    for (const item of agg) {
+      const uid = String(item._id || '');
+      const cnt = Number(item.count || 0);
+      if (uid) byUnifiedId[uid] = cnt;
+      totalAll += cnt;
+    }
+
+    const reactorIds = rows
+      .map((r) => (r.userId as { _id?: unknown } | null)?._id)
+      .filter((rid): rid is Types.ObjectId => Boolean(rid));
+
+    const followingSet = new Set<string>();
+    if (viewerId && reactorIds.length > 0) {
+      const follows = await Follow.find({
+        followerId: new Types.ObjectId(viewerId),
+        followingId: { $in: reactorIds },
+        status: FollowStatus.FOLLOWING,
+      })
+        .select('followingId')
+        .lean();
+      for (const f of follows) {
+        followingSet.add(String(f.followingId));
+      }
+    }
+
+    const users = rows
+      .map((r) => {
+        const u = r.userId as {
+          _id?: unknown;
+          username?: string;
+          firstName?: string;
+          lastName?: string;
+          avatar?: string;
+          verified?: boolean;
+          bio?: string;
+        } | null;
+        if (!u?._id || !u.username) return null;
+        const uid = String(u._id);
+        return {
+          id: uid,
+          username: u.username,
+          firstName: u.firstName || '',
+          lastName: u.lastName || '',
+          avatar: resolveMediaUrl(u.avatar) || '/assets/avatars/placeholder.jpg',
+          verified: Boolean(u.verified),
+          bio: u.bio || '',
+          unifiedId: r.unifiedId,
+          nativeSymbol: r.nativeSymbol,
+          isFollowing: followingSet.has(uid),
+          isSelf: viewerId === uid,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    return apiSuccess({
+      counts: {
+        all: totalAll,
+        byUnifiedId,
+      },
+      summary: agg.map((a) => ({
+        unifiedId: String(a._id),
+        nativeSymbol: String(a.nativeSymbol || '👍'),
+        count: Number(a.count || 0),
+      })),
+      users,
+      page,
+      hasMore: page * limit < totalFiltered,
+    });
+  } catch (err) {
+    return apiError(err);
+  }
+}
 
 export async function POST(
   req: NextRequest,

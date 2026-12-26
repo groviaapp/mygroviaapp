@@ -86,7 +86,7 @@ export default function BusinessSettingsPage() {
       const resolvedUrl = resolveMediaUrl(up.publicUrl) || up.publicUrl;
       if (kind === 'logo') setLogo(resolvedUrl);
       else setCover(resolvedUrl);
-      success(`${kind === 'logo' ? 'Logo' : 'Cover'} uploaded to Cloudflare R2`);
+      success(`${kind === 'logo' ? 'Logo' : 'Cover'} uploaded successfully`);
     } catch (err) {
       if (kind === 'logo') setLogo(previousUrl);
       else setCover(previousUrl);

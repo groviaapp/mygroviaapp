@@ -64,7 +64,7 @@ const createMovieSchema = z.object({
   durationMinutes: z.number().int().min(1).max(600).default(90),
   description: z.string().trim().max(3000).default(''),
   posterUrl: z.string().trim().optional(),
-  streamUrl: z.string().trim().url('A valid stream or R2 video URL is required.'),
+  streamUrl: z.string().trim().url('A valid video stream URL is required.'),
   price: z.number().min(0).default(0),
 });
 

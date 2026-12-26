@@ -509,7 +509,7 @@ function validateMediaUploadParams(params: {
   }
 
   if (!isR2Configured()) {
-    throw new ValidationError('Cloudflare R2 storage is not configured in environment variables.');
+    throw new ValidationError('Cloud media storage is not configured.');
   }
 
   const extFromName = params.filename.includes('.') ? params.filename.split('.').pop()?.toLowerCase() : '';

@@ -153,7 +153,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Cache-First for immutable R2 media proxy assets (non-Range image/GIF/thumbnail GETs)
+  // Cache-First for immutable media proxy assets (non-Range image/GIF/thumbnail GETs)
   // so previously loaded media never blanks out during network glitches.
   if (url.pathname === '/api/v1/media/proxy' && !req.headers.get('range')) {
     event.respondWith(

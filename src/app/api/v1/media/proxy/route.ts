@@ -50,7 +50,7 @@ const MIME_BY_EXTENSION: Record<string, string> = {
 
 function normalizeAndValidateKey(rawKey: string | null): string {
   if (!rawKey) {
-    throw new ValidationError('Invalid R2 object key');
+    throw new ValidationError('Invalid media object key');
   }
   let normalized = rawKey.trim().replace(/\\/g, '/').replace(/^\/+/, '');
   const bucket = (getServerEnv().R2_BUCKET_NAME || '').trim();
@@ -58,7 +58,7 @@ function normalizeAndValidateKey(rawKey: string | null): string {
     normalized = normalized.slice(bucket.length + 1);
   }
   if (!normalized || normalized.includes('..') || normalized.includes('\0')) {
-    throw new ValidationError('Invalid R2 object key');
+    throw new ValidationError('Invalid media object key');
   }
   return normalized;
 }
@@ -142,7 +142,7 @@ export async function HEAD(req: NextRequest) {
     return apiError(
       new AppError(
         502,
-        'R2_PROXY_ERROR',
+        'MEDIA_PROXY_ERROR',
         err instanceof Error ? err.message : 'Unable to resolve media object'
       )
     );
@@ -209,7 +209,7 @@ export async function GET(req: NextRequest) {
     return apiError(
       new AppError(
         502,
-        'R2_PROXY_ERROR',
+        'MEDIA_PROXY_ERROR',
         err instanceof Error ? err.message : 'Unable to resolve media object'
       )
     );

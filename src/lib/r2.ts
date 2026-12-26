@@ -32,7 +32,7 @@ export function getR2Client(): S3Client {
       : '');
 
   if (!endpoint || !env.R2_ACCESS_KEY_ID || !env.R2_SECRET_ACCESS_KEY) {
-    throw new Error('Cloudflare R2 credentials (R2_ENDPOINT/R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY) are missing.');
+    throw new Error('Cloud media storage credentials are not configured.');
   }
 
   r2Client = new S3Client({

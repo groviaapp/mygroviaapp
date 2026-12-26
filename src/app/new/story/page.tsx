@@ -172,7 +172,7 @@ export default function NewStoryPage() {
               <div className="space-y-2 py-8">
                 <Upload className="h-8 w-8 text-lab-pr3 mx-auto" />
                 <p className="text-par-n font-semibold text-lab-pr">
-                  {uploading ? 'Uploading to Cloudflare R2...' : 'Click to upload photo or video'}
+                  {uploading ? 'Uploading media...' : 'Click to upload photo or video'}
                 </p>
                 <p className="text-cap-l text-lab-sc">Stories expire automatically after 24 hours.</p>
               </div>

@@ -4,13 +4,20 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { ArrowLeft, CornerDownRight, Languages, Pencil, Send, Trash2 } from 'lucide-react';
+import { ArrowLeft, CornerDownRight, Languages, Pencil, Send, Smile, Trash2 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { BackButton } from '@/components/ui/back-button';
 import { PostCard, SerializedPost } from '@/components/feed/PostCard';
 import { removePostFromAllFeedCaches, updatePostInAllFeedCaches } from '@/components/feed/FeedList';
+import { WhoReactedModal } from '@/components/feed/WhoReactedModal';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import {
+  FloatingReactionBar,
+  getNovaReactionById,
+  NOVA_REACTIONS,
+  NovaReactionIcon,
+} from '@/components/ui/reaction-picker';
 import { FeedAdCard } from '@/components/ads/FeedAdCard';
 import { FeedSkeleton } from '@/components/ui/skeleton';
 import { apiFetch } from '@/lib/api-client';
@@ -30,6 +37,8 @@ interface CommentNode {
   hasParent?: boolean;
   content: string;
   createdAt: string;
+  reactionSummary?: Array<{ unifiedId: string; nativeSymbol: string; count: number }>;
+  viewerReactions?: string[];
   author: {
     _id?: string;
     id?: string;
@@ -59,6 +68,45 @@ export default function PublicationDetailPage() {
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
   const [editingCommentText, setEditingCommentText] = useState('');
   const [savingCommentEdit, setSavingCommentEdit] = useState(false);
+  const [commentReactionOpenId, setCommentReactionOpenId] = useState<string | null>(null);
+  const [commentWhoReactedId, setCommentWhoReactedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!commentReactionOpenId) return;
+    const close = () => setCommentReactionOpenId(null);
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, [commentReactionOpenId]);
+
+  async function handleReactComment(commentId: string, unifiedId: string, nativeSymbol: string) {
+    if (!user) {
+      error('Please sign in to react');
+      return;
+    }
+    setCommentReactionOpenId(null);
+    try {
+      const res = await apiFetch<{
+        reactionSummary?: Array<{ unifiedId: string; nativeSymbol: string; count: number }>;
+        viewerReactions?: string[];
+      }>(`/posts/${params.hashId}/react`, {
+        method: 'POST',
+        json: { action: 'react', targetType: 'comment', commentId, unifiedId, nativeSymbol },
+      });
+      setComments((prev) =>
+        prev.map((c) =>
+          c.id === commentId
+            ? {
+                ...c,
+                reactionSummary: res.reactionSummary || c.reactionSummary,
+                viewerReactions: res.viewerReactions || [],
+              }
+            : c
+        )
+      );
+    } catch {
+      error('Could not react to comment');
+    }
+  }
 
   const loadData = useCallback(
     async (silent = false) => {
@@ -460,36 +508,100 @@ export default function PublicationDetailPage() {
                             Translated to {(locale || 'en').toUpperCase()}
                           </p>
                         )}
-                        {user && (
-                          <div className="mt-1.5 flex items-center gap-3">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setReplyTo(c);
-                                const input = document.querySelector<HTMLInputElement>(
-                                  'input[placeholder="Write a comment..."]'
-                                );
-                                input?.focus();
-                              }}
-                              className="inline-flex items-center gap-1 text-cap-s text-lab-sc hover:text-brand-900 font-semibold cursor-pointer"
-                            >
-                              <CornerDownRight className="h-3 w-3" /> Reply
-                            </button>
-                            <button
-                              type="button"
-                              disabled={translatingCommentId === c.id}
-                              onClick={() => void handleTranslateComment(c.id, c.content)}
-                              className="inline-flex items-center gap-1 text-cap-s text-lab-sc hover:text-brand-900 font-semibold cursor-pointer"
-                            >
-                              <Languages className="h-3 w-3" />
-                              {translatingCommentId === c.id
-                                ? 'Translating...'
-                                : commentTranslations[c.id]
-                                  ? 'Show original'
-                                  : 'Translate'}
-                            </button>
-                          </div>
-                        )}
+                        <div className="mt-1.5 flex items-center gap-3 flex-wrap">
+                          {user && (() => {
+                            const activeCommentRx =
+                              c.viewerReactions && c.viewerReactions.length > 0
+                                ? getNovaReactionById(c.viewerReactions[0]) || NOVA_REACTIONS[0]
+                                : null;
+                            return (
+                              <div className="relative inline-flex items-center">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setCommentReactionOpenId((prev) => (prev === c.id ? null : c.id));
+                                  }}
+                                  style={activeCommentRx ? { color: activeCommentRx.color } : undefined}
+                                  className="inline-flex items-center gap-1 text-cap-s text-lab-sc hover:text-brand-900 font-semibold cursor-pointer"
+                                >
+                                  {activeCommentRx ? (
+                                    <NovaReactionIcon unifiedId={activeCommentRx.unifiedId} size={14} className="size-3.5" />
+                                  ) : (
+                                    <Smile className="h-3.5 w-3.5" />
+                                  )}
+                                  <span>{activeCommentRx ? activeCommentRx.title : 'React'}</span>
+                                </button>
+                                {commentReactionOpenId === c.id && (
+                                  <div
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="absolute bottom-full left-0 pb-1.5 z-40"
+                                  >
+                                    <FloatingReactionBar
+                                      compact
+                                      activeId={activeCommentRx?.unifiedId || null}
+                                      onSelect={(r) => void handleReactComment(c.id, r.unifiedId, r.nativeSymbol)}
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
+                          {user && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReplyTo(c);
+                                  const input = document.querySelector<HTMLInputElement>(
+                                    'input[placeholder="Write a comment..."]'
+                                  );
+                                  input?.focus();
+                                }}
+                                className="inline-flex items-center gap-1 text-cap-s text-lab-sc hover:text-brand-900 font-semibold cursor-pointer"
+                              >
+                                <CornerDownRight className="h-3 w-3" /> Reply
+                              </button>
+                              <button
+                                type="button"
+                                disabled={translatingCommentId === c.id}
+                                onClick={() => void handleTranslateComment(c.id, c.content)}
+                                className="inline-flex items-center gap-1 text-cap-s text-lab-sc hover:text-brand-900 font-semibold cursor-pointer"
+                              >
+                                <Languages className="h-3 w-3" />
+                                {translatingCommentId === c.id
+                                  ? 'Translating...'
+                                  : commentTranslations[c.id]
+                                    ? 'Show original'
+                                    : 'Translate'}
+                              </button>
+                            </>
+                          )}
+                          {Array.isArray(c.reactionSummary) && c.reactionSummary.length > 0 && (() => {
+                            const totalCommentRx = c.reactionSummary.reduce((sum, item) => sum + (item.count || 0), 0);
+                            if (totalCommentRx <= 0) return null;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => setCommentWhoReactedId(c.id)}
+                                className="ml-auto inline-flex items-center gap-1 rounded-full bg-fill-qt/80 hover:bg-fill-qt px-2 py-0.5 text-[11px] font-semibold text-lab-sc cursor-pointer transition-colors"
+                              >
+                                <span className="inline-flex items-center">
+                                  {c.reactionSummary.slice(0, 3).map((rs, idx) => (
+                                    <span
+                                      key={rs.unifiedId}
+                                      style={{ zIndex: 10 - idx }}
+                                      className="relative -ml-1 first:ml-0 inline-flex size-4 items-center justify-center rounded-full bg-bg-pr p-px ring-1 ring-bg-pr"
+                                    >
+                                      <NovaReactionIcon unifiedId={rs.unifiedId} nativeSymbol={rs.nativeSymbol} size={13} className="size-3.5" />
+                                    </span>
+                                  ))}
+                                </span>
+                                <span className="tabular-nums">{totalCommentRx}</span>
+                              </button>
+                            );
+                          })()}
+                        </div>
                       </div>
                     </div>
 
@@ -562,6 +674,14 @@ export default function PublicationDetailPage() {
           </div>
 
           <FeedAdCard slotIndex={601} />
+
+          <WhoReactedModal
+            open={Boolean(commentWhoReactedId)}
+            onClose={() => setCommentWhoReactedId(null)}
+            postId={post.id || params.hashId}
+            targetType="comment"
+            commentId={commentWhoReactedId || undefined}
+          />
         </>
       )}
     </AppShell>

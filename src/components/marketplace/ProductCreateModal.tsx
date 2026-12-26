@@ -333,7 +333,7 @@ function ProductCreateModalInner({
             />
           </label>
           {uploading ? (
-            <p className="text-cap-s text-brand-900">Uploading images to Cloudflare R2...</p>
+            <p className="text-cap-s text-brand-900">Uploading images...</p>
           ) : null}
           {existingPhotos.length > 0 || uploadedPhotos.length > 0 ? (
             <div className="flex flex-wrap gap-2 pt-1">

@@ -571,8 +571,8 @@ export async function uploadFileToR2(
         if (xhr.status >= 200 && xhr.status < 300) resolve();
         else reject(new Error(`Upload failed (${xhr.status})`));
       };
-      xhr.onerror = () => reject(new Error('Network error uploading media to Cloudflare R2'));
-      xhr.ontimeout = () => reject(new Error('Upload timed out while uploading to Cloudflare R2'));
+      xhr.onerror = () => reject(new Error('Network error while uploading media'));
+      xhr.ontimeout = () => reject(new Error('Upload timed out while uploading media'));
       xhr.send(file);
     });
     usedDirectPut = true;

@@ -78,7 +78,7 @@ const ADMIN_TABS = [
   { key: 'currencies', label: 'Currencies' },
   { key: 'locales', label: 'Locales' },
   { key: 'static_pages', label: 'Static Pages' },
-  { key: 'storage', label: 'R2 Storage' },
+  { key: 'storage', label: 'Media Storage' },
   { key: 'settings', label: 'Platform Config' },
   { key: 'lab', label: 'Lab & Tools' },
   { key: 'audit_logs', label: 'Audit Logs' },
@@ -253,8 +253,8 @@ const ADMIN_TAB_META: Record<
     subtitle: 'Edit Terms of Use, Privacy Policy, and platform guidelines per locale.',
   },
   storage: {
-    title: 'R2 Storage & Media Assets',
-    subtitle: 'Monitor media storage quotas across Cloudflare R2 and local fallback assets.',
+    title: 'Media Storage & Assets',
+    subtitle: 'Monitor media storage quotas across cloud storage and local fallback assets.',
     filters: [
       { key: 'all', label: 'All Media' },
       { key: 'image', label: 'Images' },
@@ -1129,7 +1129,7 @@ function AdminDashboardContent() {
                   <p className="text-cap-s text-lab-sc">Providers</p>
                   {((resourceData as { summary: { providers?: Array<{ provider: string; count: number; bytes: number }> } }).summary.providers || []).map((pr) => (
                     <div key={pr.provider} className="flex items-center justify-between text-cap-l">
-                      <Badge variant={pr.provider === 'r2' ? 'brand' : 'outline'}>{pr.provider.toUpperCase()}</Badge>
+                      <Badge variant={pr.provider === 'r2' ? 'brand' : 'outline'}>{pr.provider === 'r2' ? 'CLOUD' : pr.provider.toUpperCase()}</Badge>
                       <span className="font-semibold text-lab-pr">
                         {pr.count} ({(pr.bytes / (1024 * 1024)).toFixed(2)} MB)
                       </span>
@@ -1158,7 +1158,7 @@ function AdminDashboardContent() {
                 <h3 className="font-bold text-par-m text-lab-pr">Media Assets</h3>
                 <label className="inline-flex items-center gap-1.5 rounded-full border border-bord-pr bg-bg-pr px-3 py-1.5 text-cap-l font-semibold text-lab-pr hover:bg-fill-pr cursor-pointer">
                   <Upload className="h-3.5 w-3.5" />
-                  {uploadingAsset ? 'Uploading to R2...' : 'Upload Asset to R2'}
+                  {uploadingAsset ? 'Uploading asset...' : 'Upload Media Asset'}
                   <input
                     type="file"
                     accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.zip"
@@ -1171,7 +1171,7 @@ function AdminDashboardContent() {
                       setUploadingAsset(true);
                       try {
                         await uploadFileToR2(file, 'system', 'system_asset');
-                        success('Uploaded asset to Cloudflare R2');
+                        success('Uploaded media asset');
                         loadTab();
                       } catch (err) {
                         error('Asset upload failed', err instanceof Error ? err.message : undefined);
@@ -1846,7 +1846,7 @@ function AdminDashboardContent() {
                             onClick={() =>
                               setConfirmState({
                                 title: 'Delete story frame?',
-                                description: 'Removes this story frame and any attached R2 media.',
+                                description: 'Removes this story frame and any attached media.',
                                 confirmLabel: 'Delete Story',
                                 variant: 'danger',
                                 onConfirm: () => handleAction('story.delete', id),

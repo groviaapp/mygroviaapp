@@ -252,7 +252,7 @@ export default function AlbumsDirectoryPage() {
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         title="Create Photo Album"
-        description="Upload photos to Cloudflare R2 and group them in one collection."
+        description="Upload photos and group them in one collection."
       >
         <form onSubmit={handleCreate} className="space-y-4">
           <Input

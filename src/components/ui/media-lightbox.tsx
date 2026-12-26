@@ -79,9 +79,12 @@ function MediaLightboxInner({
   const [loadedMap, setLoadedMap] = useState<Record<number, boolean>>({});
   const [errorMap, setErrorMap] = useState<Record<number, boolean>>({});
   const [portraitMap, setPortraitMap] = useState<Record<number, boolean>>({});
+  const [dragOffsetX, setDragOffsetX] = useState(0);
 
   const touchStartX = useRef<number>(0);
+  const touchStartY = useRef<number>(0);
   const touchEndX = useRef<number>(0);
+  const isHorizontalSwipe = useRef<boolean | null>(null);
 
   const count = images.length;
   const active = images[currentIndex] ?? images[0];
@@ -127,32 +130,51 @@ function MediaLightboxInner({
       const target = images[idx]?.url;
       if (target) {
         const img = new window.Image();
-        img.src = target;
+        img.src = resolveMediaUrl(target) || target;
       }
     }
   }, [currentIndex, count, images]);
 
   function handleTouchStart(e: React.TouchEvent) {
+    if (e.touches.length !== 1) return;
     touchStartX.current = e.touches[0]?.clientX ?? 0;
+    touchStartY.current = e.touches[0]?.clientY ?? 0;
     touchEndX.current = touchStartX.current;
+    isHorizontalSwipe.current = null;
   }
 
   function handleTouchMove(e: React.TouchEvent) {
-    touchEndX.current = e.touches[0]?.clientX ?? touchEndX.current;
+    if (e.touches.length !== 1 || count <= 1) return;
+    const x = e.touches[0]?.clientX ?? touchEndX.current;
+    const y = e.touches[0]?.clientY ?? touchStartY.current;
+    const dx = x - touchStartX.current;
+    const dy = y - touchStartY.current;
+
+    if (isHorizontalSwipe.current === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+      isHorizontalSwipe.current = Math.abs(dx) >= Math.abs(dy);
+    }
+
+    if (isHorizontalSwipe.current) {
+      touchEndX.current = x;
+      setDragOffsetX(Math.max(-140, Math.min(140, dx)));
+    }
   }
 
   function handleTouchEnd() {
-    if (count <= 1) return;
-    const diff = touchStartX.current - touchEndX.current;
-    if (Math.abs(diff) > 45) {
-      if (diff > 0) goNext();
-      else goPrev();
+    if (count > 1 && isHorizontalSwipe.current) {
+      const diff = touchStartX.current - touchEndX.current;
+      if (Math.abs(diff) > 40) {
+        if (diff > 0) goNext();
+        else goPrev();
+      }
     }
+    isHorizontalSwipe.current = null;
+    setDragOffsetX(0);
   }
 
   const lightboxContent = (
     <div
-      className="fixed inset-0 z-[120] bg-black flex flex-col select-none animate-fade-in"
+      className="fixed inset-0 z-[120] bg-black flex flex-col select-none touch-pan-y overscroll-none animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-label="Media preview"
@@ -160,10 +182,11 @@ function MediaLightboxInner({
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
     >
       {/* Top gradient bar: counter on left, close on right — clears iOS/Android notch & status bar */}
       <div
-        className="relative z-20 pt-[max(0.75rem,env(safe-area-inset-top))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-6 pb-2 bg-gradient-to-b from-black/80 via-black/45 to-transparent text-white shrink-0"
+        className="relative z-20 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] pl-[calc(env(safe-area-inset-left,0px)+1rem)] pr-[calc(env(safe-area-inset-right,0px)+1rem)] sm:pl-[calc(env(safe-area-inset-left,0px)+1.5rem)] sm:pr-[calc(env(safe-area-inset-right,0px)+1.5rem)] pb-2 bg-gradient-to-b from-black/80 via-black/45 to-transparent text-white shrink-0"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="h-12 flex items-center justify-between gap-3">
@@ -183,7 +206,7 @@ function MediaLightboxInner({
       </div>
 
       {/* Main viewport stage */}
-      <div className="relative flex-1 min-h-0 flex items-center justify-center pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:px-16 py-2">
+      <div className="relative flex-1 min-h-0 flex items-center justify-center pl-[calc(env(safe-area-inset-left,0px)+0.75rem)] pr-[calc(env(safe-area-inset-right,0px)+0.75rem)] sm:pl-[calc(env(safe-area-inset-left,0px)+4rem)] sm:pr-[calc(env(safe-area-inset-right,0px)+4rem)] py-2 overflow-hidden">
         {count > 1 ? (
           <button
             type="button"
@@ -199,7 +222,11 @@ function MediaLightboxInner({
         ) : null}
 
         <div
-          className="relative max-w-full max-h-full flex items-center justify-center"
+          className="relative max-w-full max-h-full flex items-center justify-center will-change-transform"
+          style={{
+            transform: dragOffsetX ? `translate3d(${dragOffsetX}px, 0, 0)` : undefined,
+            transition: dragOffsetX ? 'none' : 'transform 200ms ease-out',
+          }}
           onClick={(e) => e.stopPropagation()}
         >
           {!isLoaded && !hasError ? (
@@ -266,7 +293,7 @@ function MediaLightboxInner({
 
       {/* Bottom caption/date & dot pagination */}
       <div
-        className="relative z-20 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-6 bg-gradient-to-t from-black/80 via-black/45 to-transparent text-white shrink-0"
+        className="relative z-20 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] pl-[calc(env(safe-area-inset-left,0px)+1rem)] pr-[calc(env(safe-area-inset-right,0px)+1rem)] sm:pl-[calc(env(safe-area-inset-left,0px)+1.5rem)] sm:pr-[calc(env(safe-area-inset-right,0px)+1.5rem)] bg-gradient-to-t from-black/80 via-black/45 to-transparent text-white shrink-0"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="max-w-3xl mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
@@ -279,18 +306,29 @@ function MediaLightboxInner({
 
           {count > 1 ? (
             <div className="flex items-center justify-center gap-1.5 flex-wrap">
-              {images.slice(0, 12).map((item, idx) => (
-                <button
-                  key={`${item.url}-${idx}`}
-                  type="button"
-                  aria-label={`View image ${idx + 1}`}
-                  onClick={() => setCurrentIndex(idx)}
-                  className={cn(
-                    'h-1.5 rounded-full transition-all cursor-pointer',
-                    idx === currentIndex ? 'w-5 bg-white' : 'w-1.5 bg-white/40 hover:bg-white/70'
-                  )}
-                />
-              ))}
+              {(() => {
+                const maxDots = 12;
+                const start =
+                  count <= maxDots
+                    ? 0
+                    : Math.max(0, Math.min(currentIndex - Math.floor(maxDots / 2), count - maxDots));
+                const end = Math.min(count, start + maxDots);
+                return images.slice(start, end).map((item, offset) => {
+                  const idx = start + offset;
+                  return (
+                    <button
+                      key={`${item.url}-${idx}`}
+                      type="button"
+                      aria-label={`View image ${idx + 1}`}
+                      onClick={() => setCurrentIndex(idx)}
+                      className={cn(
+                        'h-1.5 rounded-full transition-all cursor-pointer',
+                        idx === currentIndex ? 'w-5 bg-white' : 'w-1.5 bg-white/40 hover:bg-white/70'
+                      )}
+                    />
+                  );
+                });
+              })()}
             </div>
           ) : null}
         </div>

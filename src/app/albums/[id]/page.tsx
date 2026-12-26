@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
+import { MediaLightbox } from '@/components/ui/media-lightbox';
 import { Modal } from '@/components/ui/modal';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
@@ -55,7 +56,7 @@ export default function AlbumDetailPage() {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadAlbum = useCallback(async () => {
@@ -296,7 +297,7 @@ export default function AlbumDetailPage() {
                     >
                       <button
                         type="button"
-                        onClick={() => setPreviewUrl(src)}
+                        onClick={() => setPreviewIndex(idx)}
                         className="w-full h-full block cursor-pointer"
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -326,28 +327,16 @@ export default function AlbumDetailPage() {
         )}
       </div>
 
-      {previewUrl && (
-        <div
-          className="fixed inset-0 z-[120] bg-black/90 flex items-center justify-center p-4"
-          onClick={() => setPreviewUrl(null)}
-        >
-          <button
-            type="button"
-            onClick={() => setPreviewUrl(null)}
-            className="absolute top-4 right-4 size-10 rounded-full bg-white/15 text-white flex items-center justify-center cursor-pointer"
-            aria-label="Close preview"
-          >
-            <X className="h-5 w-5" />
-          </button>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={previewUrl}
-            alt="Full preview"
-            className="max-w-full max-h-[90dvh] object-contain rounded-xl"
-            onClick={(e) => e.stopPropagation()}
-          />
-        </div>
-      )}
+      <MediaLightbox
+        open={previewIndex !== null}
+        onClose={() => setPreviewIndex(null)}
+        initialIndex={previewIndex ?? 0}
+        albumName={data?.album.title}
+        images={(data?.photos || []).map((photo, idx) => ({
+          url: resolveMediaUrl(photo.publicUrl || photo.url) || '',
+          alt: photo.filename || `${data?.album.title || 'Album'} photo ${idx + 1}`,
+        }))}
+      />
       <Modal open={editOpen} onClose={() => setEditOpen(false)} title="Edit Album">
         <form onSubmit={handleSaveAlbum} className="space-y-4">
           <Input

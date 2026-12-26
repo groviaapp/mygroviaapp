@@ -95,7 +95,7 @@ export default function BusinessAdsPage() {
       const up = await uploadFileToR2(file, 'ads', 'ad');
       setMediaId(up.mediaId);
       setCreativePreview({ url: resolveMediaUrl(up.publicUrl) || up.publicUrl, type: up.mediaType });
-      success('Creative uploaded to Cloudflare R2');
+      success('Creative uploaded');
     } catch (err) {
       setCreativePreview(null);
       error('Upload failed', err instanceof Error ? err.message : undefined);
@@ -418,7 +418,7 @@ export default function BusinessAdsPage() {
               </div>
             )}
             <input type="file" accept="image/*,video/*" disabled={uploadingCreative} onChange={handleUpload} className="text-cap-l block w-full" />
-            {uploadingCreative && <p className="text-cap-s text-brand-900">Uploading creative to Cloudflare R2...</p>}
+            {uploadingCreative && <p className="text-cap-s text-brand-900">Uploading creative...</p>}
           </div>
           <Button type="submit" variant="primary" className="w-full" loading={submitting || uploadingCreative}>
             {editingAdId ? 'Save Campaign Changes' : 'Launch Campaign'}
