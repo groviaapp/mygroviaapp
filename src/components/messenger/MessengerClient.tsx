@@ -24,12 +24,10 @@ import {
   Forward,
   Heart,
   Image as ImageIcon,
-  Inbox,
   Info,
   Languages,
   Lock,
   LogOut,
-  Mail,
   MapPin,
   MessageCircle,
   MessageSquareOff,
@@ -413,7 +411,6 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
     (activeChatId ? messengerInboxCache?.chats.find((c) => c.id === activeChatId) || null : null);
 
   const [tab, setTab] = useState<'chats' | 'groups' | 'discover' | 'invites' | 'archive'>('chats');
-  const [unreadOnly, setUnreadOnly] = useState(false);
   const [searchQ, setSearchQ] = useState('');
   const [chats, setChats] = useState<ChatSummary[]>(() => messengerInboxCache?.chats || []);
   const [discoverGroups, setDiscoverGroups] = useState<DiscoverGroupItem[]>([]);
@@ -2130,9 +2127,7 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
   const myParticipantRole = activeChat?.participants?.find((p) => String(p.user._id) === user.id)?.role;
   const isArchivedChat =
     activeChat?.isArchived !== undefined ? Boolean(activeChat.isArchived) : Boolean(tab === 'archive');
-  const visibleChats = (tab === 'groups' ? chats.filter((c) => c.type === 'group') : chats).filter(
-    (c) => (tab === 'chats' && unreadOnly ? c.unreadCount > 0 : true)
-  );
+  const visibleChats = tab === 'groups' ? chats.filter((c) => c.type === 'group') : chats;
   const typingNames = typingUsers.map((t) => t.firstName || `@${t.username}`).join(', ');
   const isGroupMuted = Boolean(activeChat?.type === 'group' && activeChat.isMuted);
   const isReadOnlyRoom = Boolean(
@@ -2651,38 +2646,35 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
           activeChatId || middleFullScreen ? (middleFullScreen ? 'hidden' : 'hidden md:flex') : 'flex'
         )}
       >
-        {/* Sidebar Header (Nova messages.ejs layout + Grovia safe-area spacing matching Notifications) */}
+        {/* Sidebar Title (PHP PageTitle.vue + SidebarContainer mt-top-offset parity, matching Notifications safe-area spacing) */}
         <div className="shrink-0 pt-safe px-safe">
-          <div className="flex flex-col gap-3 px-4 pt-4 pb-3">
-            <div className="flex items-center gap-1.5">
+          <div className="px-4 py-3 md:pt-5 md:pb-3 flex items-center justify-between gap-2 leading-none">
+            <div className="flex gap-2 items-center leading-none min-w-0">
               <Link
                 href="/"
-                className="shrink-0 size-9 -ml-1.5 rounded-full inline-flex items-center justify-center text-lab-pr hover:bg-fill-qt transition-colors cursor-pointer"
+                className="shrink-0 p-1.5 -ml-1.5 md:p-0 md:ml-0 rounded-full text-lab-pr hover:bg-fill-tr md:hover:bg-transparent md:hover:opacity-80 transition-all cursor-pointer"
                 title="Back to Home"
                 aria-label="Back to Home"
               >
-                <ArrowLeft className="size-5" strokeWidth={1.9} />
+                <ArrowLeft className="h-5 w-5 md:size-[22px]" strokeWidth={1.9} />
               </Link>
-              <h1 className="min-w-0 grow text-title-3 font-bold tracking-tight text-lab-pr truncate">
+              <h1 className="text-title-3 2xl:text-title-2 font-bold text-lab-pr2 leading-tight truncate">
                 {tab === 'archive'
                   ? 'Archived'
                   : tab === 'discover'
                     ? 'Discover'
                     : 'Messages'}
               </h1>
+            </div>
+            <div className="md:hidden flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={() => {
-                  setUnreadOnly(false);
-                  setTab(tab === 'archive' ? 'chats' : 'archive');
-                }}
-                title={tab === 'archive' ? 'Back to Inbox' : 'Archived chats'}
-                aria-label={tab === 'archive' ? 'Back to Inbox' : 'Archived chats'}
+                onClick={() => setTab(tab === 'archive' ? 'chats' : 'archive')}
+                title={tab === 'archive' ? 'Inbox' : 'Archived chats'}
+                aria-label={tab === 'archive' ? 'Inbox' : 'Archived chats'}
                 className={cn(
-                  'md:hidden size-9 rounded-full inline-flex items-center justify-center cursor-pointer transition-colors shrink-0',
-                  tab === 'archive'
-                    ? 'bg-brand-900/12 text-brand-900'
-                    : 'text-lab-sc hover:bg-fill-qt hover:text-brand-900'
+                  'inline-flex items-center justify-center size-9 rounded-xl cursor-pointer transition-colors',
+                  tab === 'archive' ? 'bg-fill-sc text-lab-pr' : 'bg-fill-qt text-lab-pr hover:bg-fill-sc'
                 )}
               >
                 <Archive className="size-[18px]" />
@@ -2690,142 +2682,89 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
               <button
                 type="button"
                 onClick={() => setNewChatOpen(true)}
-                title="New Message"
-                aria-label="New Message"
-                className="size-10 rounded-full inline-flex items-center justify-center text-lab-sc hover:bg-fill-qt hover:text-brand-900 transition-colors cursor-pointer shrink-0"
+                title="New conversation"
+                aria-label="New conversation"
+                className="inline-flex items-center justify-center size-9 rounded-xl bg-fill-qt text-lab-pr hover:bg-fill-sc cursor-pointer"
               >
-                <SquarePen className="size-5" />
+                <Plus className="size-5" />
               </button>
             </div>
-
-            {/* Nova Rounded-Full Search Bar */}
-            {tab !== 'invites' && (
-              <label className="relative flex h-10 w-full items-center rounded-full border border-bord-pr bg-fill-qt/55 px-3.5 transition-colors focus-within:border-brand-900/50 focus-within:bg-bg-pr">
-                <Search className="size-4 shrink-0 text-lab-tr mr-2" aria-hidden="true" />
-                <input
-                  type="search"
-                  value={searchQ}
-                  onChange={(e) => setSearchQ(e.target.value)}
-                  placeholder="Search"
-                  aria-label="Search messages"
-                  autoComplete="off"
-                  className="min-w-0 grow bg-transparent text-par-s text-lab-pr placeholder:text-lab-sc outline-hidden"
-                />
-                {searchQ ? (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQ('')}
-                    aria-label="Clear search"
-                    className="ml-1 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-fill-pr text-lab-tr hover:text-lab-pr cursor-pointer"
-                  >
-                    <X className="size-3" />
-                  </button>
-                ) : null}
-              </label>
-            )}
-
-            {/* Nova Filter Pills (All / Unread / Groups / Discover / Requests) */}
-            {tab !== 'archive' ? (
-              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Message filters">
-                <button
-                  type="button"
-                  aria-pressed={tab === 'chats' && !unreadOnly}
-                  onClick={() => {
-                    setTab('chats');
-                    setUnreadOnly(false);
-                  }}
-                  className={cn(
-                    'inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-cap-l font-medium transition-colors cursor-pointer',
-                    tab === 'chats' && !unreadOnly
-                      ? 'bg-brand-900 text-white'
-                      : 'bg-fill-qt text-lab-sc hover:bg-fill-sc hover:text-lab-pr'
-                  )}
-                >
-                  <Inbox className="size-3.5" aria-hidden="true" />
-                  <span>All</span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={tab === 'chats' && unreadOnly}
-                  onClick={() => {
-                    setTab('chats');
-                    setUnreadOnly(true);
-                  }}
-                  className={cn(
-                    'inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-cap-l font-medium transition-colors cursor-pointer',
-                    tab === 'chats' && unreadOnly
-                      ? 'bg-brand-900 text-white'
-                      : 'bg-fill-qt text-lab-sc hover:bg-fill-sc hover:text-lab-pr'
-                  )}
-                >
-                  <Mail className="size-3.5" aria-hidden="true" />
-                  <span>Unread</span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={tab === 'groups'}
-                  onClick={() => {
-                    setUnreadOnly(false);
-                    setTab('groups');
-                  }}
-                  className={cn(
-                    'inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-cap-l font-medium transition-colors cursor-pointer',
-                    tab === 'groups'
-                      ? 'bg-brand-900 text-white'
-                      : 'bg-fill-qt text-lab-sc hover:bg-fill-sc hover:text-lab-pr'
-                  )}
-                >
-                  <Users className="size-3.5" aria-hidden="true" />
-                  <span>Groups</span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={tab === 'discover'}
-                  onClick={() => {
-                    setUnreadOnly(false);
-                    setTab('discover');
-                  }}
-                  className={cn(
-                    'inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-cap-l font-medium transition-colors cursor-pointer',
-                    tab === 'discover'
-                      ? 'bg-brand-900 text-white'
-                      : 'bg-fill-qt text-lab-sc hover:bg-fill-sc hover:text-lab-pr'
-                  )}
-                >
-                  <Compass className="size-3.5" aria-hidden="true" />
-                  <span>Discover</span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={tab === 'invites'}
-                  onClick={() => {
-                    setUnreadOnly(false);
-                    setTab('invites');
-                  }}
-                  className={cn(
-                    'inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-cap-l font-medium transition-colors cursor-pointer',
-                    tab === 'invites'
-                      ? 'bg-brand-900 text-white'
-                      : 'bg-fill-qt text-lab-sc hover:bg-fill-sc hover:text-lab-pr'
-                  )}
-                >
-                  <span>Requests{inviteCount > 0 ? ` (${inviteCount})` : ''}</span>
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center justify-between pt-0.5">
-                <span className="text-cap-l text-lab-sc">Archived conversations</span>
-                <button
-                  type="button"
-                  onClick={() => setTab('chats')}
-                  className="text-cap-l font-semibold text-brand-900 hover:underline cursor-pointer"
-                >
-                  Back to Inbox
-                </button>
-              </div>
-            )}
           </div>
         </div>
+
+        {/* ContentTabs (100% PHP ContentTabs.vue + TabsItem.vue underline parity) */}
+        {tab !== 'archive' ? (
+          <div className="border-b border-b-bord-card mb-4 shrink-0">
+            <div className="grid grid-cols-4">
+              {(
+                [
+                  { key: 'chats', label: 'Chats' },
+                  { key: 'groups', label: 'Groups' },
+                  { key: 'discover', label: 'Discover' },
+                  { key: 'invites', label: inviteCount > 0 ? `Requests (${inviteCount})` : 'Requests' },
+                ] as const
+              ).map((item) => {
+                const active = tab === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setTab(item.key)}
+                    className={cn(
+                      'cursor-pointer w-full flex-1 text-center overflow-hidden truncate leading-4 text-par-m px-2 py-4 transition-colors relative',
+                      active
+                        ? "after:content-[''] after:absolute after:-bottom-px after:left-0 after:w-full after:h-0.5 after:bg-lab-pr"
+                        : 'hover:bg-fill-fv/60'
+                    )}
+                  >
+                    <span className={cn('font-semibold', active ? 'text-lab-pr2' : 'text-lab-sc')}>
+                      {item.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <div className="border-b border-b-bord-card mb-4 px-4 pb-3 flex items-center justify-between shrink-0">
+            <span className="text-par-s text-lab-sc">Archived conversations</span>
+            <button
+              type="button"
+              onClick={() => setTab('chats')}
+              className="text-par-s font-semibold text-brand-900 hover:underline cursor-pointer"
+            >
+              Back to Inbox
+            </button>
+          </div>
+        )}
+
+        {/* QuickSearch (100% PHP QuickSearch.vue parity) */}
+        {tab !== 'invites' && (
+          <div className="px-4 mb-4 shrink-0">
+            <div className="block bg-fill-qt overflow-hidden rounded-xl relative">
+              <div className="z-10 absolute left-3 top-0 bottom-0 inline-flex items-center justify-center pointer-events-none">
+                <Search className="size-[18px] text-lab-tr" />
+              </div>
+              <input
+                type="text"
+                value={searchQ}
+                onChange={(e) => setSearchQ(e.target.value)}
+                placeholder="Search"
+                className="block w-full bg-transparent placeholder-shown:text-center outline-hidden text-par-m text-lab-pr placeholder:text-lab-sc px-10 h-10"
+              />
+              {searchQ ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchQ('')}
+                  aria-label="Clear search"
+                  className="inline-flex items-center justify-center cursor-pointer outline-hidden bg-fill-pr text-lab-tr rounded-full size-6 absolute top-2 right-2"
+                >
+                  <X className="size-3.5 text-lab-tr" />
+                </button>
+              ) : null}
+            </div>
+          </div>
+        )}
 
         <div className="flex-1 overflow-y-auto pb-12 pb-safe">
           {tab === 'discover' ? (
@@ -2988,20 +2927,15 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                 ))}
 
               {tab !== 'invites' && !loadingList && visibleChats.length === 0 && (
-                <div className="py-20 px-4 text-center space-y-3">
-                  <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-fill-qt text-lab-tr">
-                    <MessageCircle className="size-6" />
-                  </div>
+                <div className="py-24 px-4 text-center space-y-3">
                   <p className="text-lab-sc text-par-s">
                     {searchQ.trim()
-                      ? 'No conversations found.'
-                      : tab === 'chats' && unreadOnly
-                        ? 'No unread messages.'
-                        : tab === 'groups'
-                          ? 'No group chats yet.'
-                          : tab === 'archive'
-                            ? 'No archived conversations.'
-                            : 'No messages yet.'}
+                      ? 'No chats found.'
+                      : tab === 'groups'
+                        ? 'No group chats yet.'
+                        : tab === 'archive'
+                          ? 'No archived conversations.'
+                          : 'No chat history yet.'}
                   </p>
                   {tab === 'groups' && !searchQ.trim() && (
                     <Button size="sm" variant="outline" onClick={() => setTab('discover')}>
@@ -3011,108 +2945,90 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                 </div>
               )}
 
-              {tab !== 'invites' && visibleChats.length > 0 && (
-                <ul className="m-0 flex list-none flex-col gap-1 px-2 pb-2">
-                  {visibleChats.map((c) => {
-                    const title =
-                      c.type === 'group'
-                        ? c.group?.name || 'Group Chat'
-                        : `${c.interlocutor?.firstName || ''} ${c.interlocutor?.lastName || ''}`.trim() ||
-                          `@${c.interlocutor?.username}`;
-                    const avatarSrc = c.type === 'group' ? c.group?.avatar : c.interlocutor?.avatar;
-                    const isOnline = Boolean(
-                      c.interlocutor?._id &&
-                        (onlineUsers.has(String(c.interlocutor._id)) ||
-                          isRecentlyActive(c.interlocutor.lastActive, pollNow, Boolean(socket)))
-                    );
-                    const isSelectedChat = activeChatId === c.id;
-                    const isUnread = !isSelectedChat && c.unreadCount > 0;
+              {tab !== 'invites' &&
+                visibleChats.map((c) => {
+                  const title =
+                    c.type === 'group'
+                      ? c.group?.name || 'Group Chat'
+                      : `${c.interlocutor?.firstName || ''} ${c.interlocutor?.lastName || ''}`.trim() ||
+                        `@${c.interlocutor?.username}`;
+                  const avatarSrc = c.type === 'group' ? c.group?.avatar : c.interlocutor?.avatar;
+                  const isOnline = Boolean(
+                    c.interlocutor?._id &&
+                      (onlineUsers.has(String(c.interlocutor._id)) ||
+                        isRecentlyActive(c.interlocutor.lastActive, pollNow, Boolean(socket)))
+                  );
+                  const isSelectedChat = activeChatId === c.id;
 
-                    return (
-                      <li key={c.id} className="group/thread">
-                        <div
-                          className={cn(
-                            'flex items-center rounded-2xl transition-colors',
-                            isSelectedChat ? 'bg-brand-900/10' : 'hover:bg-fill-qt/75'
-                          )}
-                        >
-                          <Link
-                            href={`/messenger/c/${c.id}`}
-                            className="flex flex-1 min-w-0 items-center gap-3 px-3 py-2.5"
-                          >
-                            <div className="shrink-0">
-                              <Avatar src={avatarSrc} alt={title} online={isOnline} size="md" />
-                            </div>
-                            <div className="min-w-0 flex-1 text-par-s">
-                              <div className="flex items-center gap-2">
-                                <span
-                                  className={cn(
-                                    'min-w-0 flex-1 truncate inline-flex items-center gap-1 text-lab-pr',
-                                    isUnread ? 'font-bold' : 'font-semibold'
-                                  )}
-                                  title={title}
-                                >
-                                  <span className="truncate">{title}</span>
-                                  {((c.type === 'group' && c.group?.verified) ||
-                                    (c.type === 'direct' && c.interlocutor?.verified)) && (
-                                    <BadgeCheck className="size-3.5 text-brand-900 shrink-0" />
-                                  )}
-                                  {c.type === 'group' && c.group?.isPinned && (
-                                    <Pin className="size-3 text-brand-900 shrink-0" />
-                                  )}
-                                </span>
-                                <span
-                                  className={cn(
-                                    'shrink-0 text-[11px] tabular-nums',
-                                    isUnread ? 'font-semibold text-brand-900' : 'text-lab-tr'
-                                  )}
-                                >
-                                  {formatRelativeTime(c.lastActivity, locale)}
-                                </span>
-                              </div>
-                              <div className="mt-0.5 flex items-center gap-2">
-                                <span
-                                  className={cn(
-                                    'block min-w-0 flex-1 truncate text-[13px]',
-                                    isUnread ? 'font-medium text-lab-pr' : 'text-lab-sc'
-                                  )}
-                                >
-                                  {c.lastMessagePreview || 'Start chatting'}
-                                </span>
-                                {isUnread && (
-                                  c.unreadCount > 1 ? (
-                                    <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-brand-900 text-white text-[10px] font-semibold inline-flex items-center justify-center shrink-0">
-                                      {c.unreadCount > 99 ? '99+' : c.unreadCount}
-                                    </span>
-                                  ) : (
-                                    <span
-                                      className="size-2.5 shrink-0 rounded-full bg-brand-900"
-                                      aria-label="Unread"
-                                    />
-                                  )
-                                )}
-                              </div>
-                            </div>
-                          </Link>
-                          {tab === 'archive' && (
-                            <div className="pr-2 shrink-0 flex items-center">
-                              <button
-                                type="button"
-                                onClick={(e) => void handleUnarchiveChat(c.id, e)}
-                                className="p-2 rounded-full text-lab-sc hover:text-brand-900 hover:bg-fill-sc transition-colors cursor-pointer"
-                                title="Unarchive and move to Inbox"
-                                aria-label="Unarchive and move to Inbox"
-                              >
-                                <ArchiveRestore className="size-4" />
-                              </button>
-                            </div>
-                          )}
+                  return (
+                    <div
+                      key={c.id}
+                      className={cn(
+                        'flex items-center transition-colors group/row',
+                        isSelectedChat ? 'bg-brand-900/5' : 'hover:bg-fill-fv'
+                      )}
+                    >
+                      <Link
+                        href={`/messenger/c/${c.id}`}
+                        className="flex-1 min-w-0 flex gap-3 items-center pl-4 min-h-[72px] py-2"
+                      >
+                        <div className="shrink-0">
+                          <Avatar src={avatarSrc} alt={title} online={isOnline} size="md" />
                         </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
+                        <div className="flex-1 overflow-hidden pr-4">
+                          <div className="flex justify-between items-center gap-4">
+                            <strong className="font-semibold text-par-m whitespace-nowrap truncate text-lab-pr2 inline-flex items-center gap-1">
+                              <span className="truncate">{title}</span>
+                              {((c.type === 'group' && c.group?.verified) ||
+                                (c.type === 'direct' && c.interlocutor?.verified)) && (
+                                <BadgeCheck className="size-3.5 text-brand-900 shrink-0" />
+                              )}
+                              {c.type === 'group' && c.group?.isPinned && (
+                                <Pin className="size-3 text-brand-900 shrink-0" />
+                              )}
+                            </strong>
+                          </div>
+                          <div className="flex items-center justify-between gap-4">
+                            <div className="flex-1 overflow-hidden">
+                              <p className="text-lab-sc text-par-n">
+                                {c.lastMessagePreview ? (
+                                  <span className="flex items-end gap-1.5 overflow-hidden max-w-full">
+                                    <span className="truncate">{c.lastMessagePreview}</span>
+                                    <span className="text-par-s text-lab-sc whitespace-nowrap shrink-0">
+                                      · {formatRelativeTime(c.lastActivity, locale)}
+                                    </span>
+                                  </span>
+                                ) : (
+                                  <time className="text-par-s text-lab-sc whitespace-nowrap">
+                                    Active {formatRelativeTime(c.lastActivity, locale)}
+                                  </time>
+                                )}
+                              </p>
+                            </div>
+                            {!isSelectedChat && c.unreadCount > 0 && (
+                              <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-green-600 text-white text-cap-s font-semibold inline-flex items-center justify-center shrink-0">
+                                {c.unreadCount}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </Link>
+                      {tab === 'archive' && (
+                        <div className="pr-3 shrink-0 flex items-center">
+                          <button
+                            type="button"
+                            onClick={(e) => void handleUnarchiveChat(c.id, e)}
+                            className="p-2 rounded-full text-lab-sc hover:text-brand-900 hover:bg-fill-sc transition-colors cursor-pointer"
+                            title="Unarchive and move to Inbox"
+                            aria-label="Unarchive and move to Inbox"
+                          >
+                            <ArchiveRestore className="size-4" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
             </>
           )}
         </div>
@@ -3320,7 +3236,7 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                       <GrupoExpandChatIcon expanded={middleFullScreen} className="size-[19px]" />
                     </button>
 
-                    {/* Nova Info Panel Toggle */}
+                    {/* Right Info Panel Toggle (exact previous behavior: Info for group / PanelRight for direct) */}
                     <button
                       type="button"
                       onClick={() => {
@@ -3335,12 +3251,16 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                         'size-10 rounded-full inline-flex items-center justify-center text-lab-sc hover:bg-fill-qt hover:text-brand-900 cursor-pointer transition-colors',
                         ((activeChat.type === 'group' && groupInfoOpen) ||
                           (activeChat.type === 'direct' && directInfoOpen)) &&
-                        'bg-brand-900/12 text-brand-900'
+                        'bg-fill-qt text-brand-900'
                       )}
-                      title={activeChat.type === 'group' ? 'Group information' : 'Info'}
-                      aria-label={activeChat.type === 'group' ? 'Group information' : 'Info'}
+                      title={activeChat.type === 'group' ? 'Group information' : 'Chat information'}
+                      aria-label={activeChat.type === 'group' ? 'Group information' : 'Chat information'}
                     >
-                      <Info className="size-5" strokeWidth={1.75} />
+                      {activeChat.type === 'group' ? (
+                        <Info className="size-5" strokeWidth={1.8} />
+                      ) : (
+                        <PanelRight className="size-5" strokeWidth={1.8} />
+                      )}
                     </button>
 
                     {/* Conversation options */}
