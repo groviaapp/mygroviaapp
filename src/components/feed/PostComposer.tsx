@@ -4,7 +4,6 @@ import React, { useRef, useState } from 'react';
 import {
   BarChart2,
   Clock,
-  Film,
   Globe,
   Image as ImageIcon,
   Loader2,
@@ -87,7 +86,6 @@ export function PostComposer({
   const [isPaid, setIsPaid] = useState(false);
   const [price, setPrice] = useState('');
   const [subscribersOnly, setSubscribersOnly] = useState(false);
-  const [isReel, setIsReel] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   if (!user) return null;
@@ -169,7 +167,7 @@ export function PostComposer({
         ...(showSchedule && scheduledAt ? { scheduledAt: new Date(scheduledAt).toISOString() } : {}),
         ...(isPaid && parsedPrice > 0 ? { isPaid: true, price: parsedPrice } : {}),
         ...(subscribersOnly ? { subscribersOnly: true } : {}),
-        ...(isReel && uploads.some((u) => u.mediaType === 'video') ? { isReel: true } : {}),
+        ...(uploads.some((u) => u.mediaType === 'video') ? { isReel: true } : {}),
         ...(showTitle && title.trim() ? { title: title.trim() } : {}),
         ...(showLocation && location.trim() ? { location: location.trim() } : {}),
         ...(isSensitive ? { isSensitive: true } : {}),
@@ -190,6 +188,14 @@ export function PostComposer({
       };
 
       const created = await apiFetch('/posts', { method: 'POST', json: payload });
+      if (uploads.some((u) => u.mediaType === 'video') && typeof window !== 'undefined') {
+        try {
+          window.sessionStorage.removeItem('grovia_reels_cache_v1:for_you');
+          window.sessionStorage.removeItem('grovia_reels_cache_v1:following');
+        } catch {
+          // ignore storage errors
+        }
+      }
       success(showSchedule && scheduledAt ? 'Publication scheduled!' : 'Publication posted!');
       setContent('');
       setTitle('');
@@ -212,7 +218,6 @@ export function PostComposer({
       setIsPaid(false);
       setPrice('');
       setSubscribersOnly(false);
-      setIsReel(false);
       setUploads([]);
       setShowPoll(false);
       setPollChoices(['', '']);
@@ -228,7 +233,6 @@ export function PostComposer({
     `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.username;
   const imageUploads = uploads.filter((u) => u.mediaType === 'image');
   const otherUploads = uploads.filter((u) => u.mediaType !== 'image');
-  const hasVideoUpload = uploads.some((u) => u.mediaType === 'video');
   const activeBgPreset =
     uploads.length === 0 && !showGif && !showPoll
       ? getPostBackgroundPreset(backgroundPreset)
@@ -510,19 +514,6 @@ export function PostComposer({
                 </label>
               </div>
             </div>
-          )}
-
-          {/* Mark uploaded video as Reel */}
-          {hasVideoUpload && (
-            <label className="inline-flex items-center gap-2 rounded-full bg-fill-qt px-3 py-1 text-cap-l font-semibold text-lab-pr2 cursor-pointer w-fit">
-              <input
-                type="checkbox"
-                checked={isReel}
-                onChange={(e) => setIsReel(e.target.checked)}
-              />
-              <Film className="h-3.5 w-3.5 text-brand-900" />
-              <span>Share to Reels feed</span>
-            </label>
           )}
 
           {showLocation && (

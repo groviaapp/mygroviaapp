@@ -55,7 +55,7 @@ export default function WatchFeedPage() {
           <div className="px-4 py-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <BackButton fallbackHref="/" label="Back" />
-              <h1 className="text-title-3 font-bold text-lab-pr truncate">Watch</h1>
+              <h1 className="text-title-3 font-bold text-lab-pr truncate">Videos</h1>
             </div>
             <div className="flex items-center gap-2">
               <Link href="/reels">
@@ -101,7 +101,7 @@ export default function WatchFeedPage() {
             <EmptyState
               icon={Tv}
               title="No videos found"
-              description="Share a video publication to start building the Grovia Watch feed."
+              description="Share a video publication to start building the Grovia Videos feed."
               action={
                 <Link href="/new/post">
                   <Button size="sm" variant="primary">

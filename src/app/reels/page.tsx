@@ -41,6 +41,33 @@ const LOVE_REACTION_ID = '2764-fe0f';
 const REELS_PAGE_SIZE = 6;
 const REELS_CACHE_TTL_MS = 45_000;
 const REELS_STORAGE_PREFIX = 'grovia_reels_cache_v1:';
+const REELS_LAUNCH_KEY = 'grovia_reels_launch_v1';
+
+interface ReelsLaunchHandoff {
+  post: ReelPost;
+  currentTime?: number;
+  muted?: boolean;
+  ts: number;
+}
+
+function consumeReelsLaunchHandoff(startId: string | null): ReelsLaunchHandoff | null {
+  if (!startId || typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(REELS_LAUNCH_KEY);
+    if (!raw) return null;
+    window.sessionStorage.removeItem(REELS_LAUNCH_KEY);
+    const parsed = JSON.parse(raw) as ReelsLaunchHandoff;
+    if (!parsed?.post || Date.now() - Number(parsed.ts || 0) > 20_000) return null;
+    const pid = String(parsed.post.id || parsed.post._id || '');
+    const hid = String(parsed.post.hashId || '');
+    if (pid === startId || hid === startId) {
+      return parsed;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
 
 type ReelTab = 'for_you' | 'following';
 
@@ -123,6 +150,7 @@ function ReelSlide({
   muted,
   autoplayBlocked,
   followingAuthor,
+  initialTime = 0,
   onAutoplayBlocked,
   onToggleMute,
   onToggleFollowAuthor,
@@ -135,6 +163,7 @@ function ReelSlide({
   muted: boolean;
   autoplayBlocked: boolean;
   followingAuthor: boolean;
+  initialTime?: number;
   onAutoplayBlocked: () => void;
   onToggleMute: () => void;
   onToggleFollowAuthor: (authorId: string, username?: string) => Promise<void>;
@@ -147,6 +176,7 @@ function ReelSlide({
   const videoRef = useRef<HTMLVideoElement>(null);
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTapRef = useRef<number>(0);
+  const appliedInitialTimeRef = useRef<boolean>(false);
 
   const [paused, setPaused] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -352,6 +382,18 @@ function ReelSlide({
             loop
             muted={muted || autoplayBlocked}
             preload={isActive || isNext ? 'auto' : 'metadata'}
+            onLoadedMetadata={(e) => {
+              if (initialTime > 0.25 && !appliedInitialTimeRef.current) {
+                appliedInitialTimeRef.current = true;
+                const d = e.currentTarget.duration;
+                const seekTo = Number.isFinite(d) && d > 0.5 ? Math.min(initialTime, d - 0.25) : initialTime;
+                try {
+                  e.currentTarget.currentTime = Math.max(0, seekTo);
+                } catch {
+                  // ignore seek error
+                }
+              }
+            }}
             onCanPlay={() => {
               setBuffering(false);
               if (isActive && !paused) attemptPlay();
@@ -575,18 +617,42 @@ export default function ReelsPage() {
   const { user, locale } = useApp();
   const { success, error } = useToast();
 
-  const [tab, setTab] = useState<ReelTab>(() => {
-    if (typeof window === 'undefined') return 'for_you';
-    const raw = new URLSearchParams(window.location.search).get('tab');
-    return raw === 'following' ? 'following' : 'for_you';
+  const [initialLaunch] = useState(() => {
+    if (typeof window === 'undefined') {
+      return {
+        startId: null as string | null,
+        tab: 'for_you' as ReelTab,
+        autoTab: false,
+        handoff: null as ReelsLaunchHandoff | null,
+      };
+    }
+    const sp = new URLSearchParams(window.location.search);
+    const startId = (sp.get('start') || '').trim() || null;
+    const rawTab = (sp.get('tab') || '').trim().toLowerCase();
+    const autoTab = rawTab === 'auto';
+    const tab: ReelTab = rawTab === 'following' ? 'following' : 'for_you';
+    const handoff = consumeReelsLaunchHandoff(startId);
+    return { startId, tab, autoTab, handoff };
   });
+
+  const [startPostId, setStartPostId] = useState<string | null>(initialLaunch.startId);
+  const [tab, setTab] = useState<ReelTab>(initialLaunch.tab);
+  const autoResolveTabRef = useRef<boolean>(initialLaunch.autoTab);
+  const skipNextTabEffectRef = useRef<boolean>(false);
+  const startInitialTimeRef = useRef<number>(initialLaunch.handoff?.currentTime || 0);
   const [sessionSeed] = useState<number>(() => Math.floor(Math.random() * 90000) + 1000);
 
-  const initialCache = readReelsCache(tab, user?.id);
-  const [reels, setReels] = useState<ReelPost[]>(() => initialCache?.items || []);
+  const initialCache = !initialLaunch.startId ? readReelsCache(initialLaunch.tab, user?.id) : null;
+  const [reels, setReels] = useState<ReelPost[]>(() =>
+    initialLaunch.handoff?.post ? [initialLaunch.handoff.post] : initialCache?.items || []
+  );
   const [page, setPage] = useState<number>(() => initialCache?.page || 1);
-  const [hasMore, setHasMore] = useState<boolean>(() => initialCache?.hasMore || false);
-  const [loading, setLoading] = useState<boolean>(() => !(initialCache && initialCache.items.length > 0));
+  const [hasMore, setHasMore] = useState<boolean>(() =>
+    initialLaunch.handoff?.post ? true : initialCache?.hasMore || false
+  );
+  const [loading, setLoading] = useState<boolean>(() =>
+    initialLaunch.handoff?.post ? false : !(initialCache && initialCache.items.length > 0)
+  );
   const [loadingMore, setLoadingMore] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -644,8 +710,17 @@ export default function ReelsPage() {
   }, []);
 
   const loadReels = useCallback(
-    async (pageNum: number, activeTab: ReelTab, append: boolean, silent = false) => {
+    async (
+      pageNum: number,
+      activeTab: ReelTab,
+      append: boolean,
+      silent = false,
+      opts?: { startId?: string | null; requestAutoTab?: boolean }
+    ) => {
       const reqId = ++requestIdRef.current;
+      const startId = opts?.startId ?? null;
+      const useAutoTab = Boolean(opts?.requestAutoTab);
+
       if (append) {
         setLoadingMore(true);
       } else if (!silent) {
@@ -656,11 +731,13 @@ export default function ReelsPage() {
       try {
         const qs = new URLSearchParams({
           mode: 'reels',
-          tab: activeTab,
+          tab: useAutoTab ? 'auto' : activeTab,
           page: String(pageNum),
           limit: String(REELS_PAGE_SIZE),
           seed: String(sessionSeed),
         });
+        if (startId) qs.set('start', startId);
+
         const { data, meta } = await apiFetchWithMeta<ReelPost[]>(`/posts?${qs.toString()}`);
         if (reqId !== requestIdRef.current) return;
 
@@ -669,18 +746,45 @@ export default function ReelsPage() {
         );
         syncFollowMapFromReels(withVideo);
 
-        const nextHasMore = Boolean(meta?.hasMore);
+        const metaObj = (meta || {}) as { hasMore?: boolean; resolvedTab?: ReelTab };
+        const nextHasMore = Boolean(metaObj.hasMore);
+        const resolvedTab: ReelTab =
+          metaObj.resolvedTab === 'following' || metaObj.resolvedTab === 'for_you'
+            ? metaObj.resolvedTab
+            : activeTab;
+
+        if (useAutoTab) {
+          autoResolveTabRef.current = false;
+          if (resolvedTab !== activeTab) {
+            skipNextTabEffectRef.current = true;
+            setTab(resolvedTab);
+          }
+          if (typeof window !== 'undefined') {
+            const url = new URL(window.location.href);
+            if (resolvedTab === 'following') url.searchParams.set('tab', 'following');
+            else url.searchParams.delete('tab');
+            window.history.replaceState(null, '', url.toString());
+          }
+        }
+
         setReels((prev) => {
-          const nextList = append
-            ? [...prev, ...withVideo.filter((w) => !prev.some((e) => e.id === w.id))]
-            : withVideo;
-          writeReelsCache(activeTab, {
-            items: nextList,
-            page: pageNum,
-            hasMore: nextHasMore,
-            ts: Date.now(),
-            userId: user?.id,
-          });
+          let nextList: ReelPost[];
+          if (append) {
+            nextList = [...prev, ...withVideo.filter((w) => !prev.some((e) => e.id === w.id))];
+          } else if (startId && prev.length > 0 && withVideo.length === 0) {
+            nextList = prev;
+          } else {
+            nextList = withVideo;
+          }
+          if (!startId) {
+            writeReelsCache(resolvedTab, {
+              items: nextList,
+              page: pageNum,
+              hasMore: nextHasMore,
+              ts: Date.now(),
+              userId: user?.id,
+            });
+          }
           return nextList;
         });
         setHasMore(nextHasMore);
@@ -699,13 +803,60 @@ export default function ReelsPage() {
     [sessionSeed, syncFollowMapFromReels, user?.id]
   );
 
-  // Instant TikTok tab switch: hydrate from cache immediately, then refresh cleanly
+  const handleSelectTab = useCallback(
+    (nextTab: ReelTab) => {
+      if (nextTab === 'following' && !user) {
+        router.push('/auth/login');
+        return;
+      }
+      const hadStart = Boolean(startPostId);
+      autoResolveTabRef.current = false;
+      startInitialTimeRef.current = 0;
+      if (hadStart) {
+        setStartPostId(null);
+        if (typeof window !== 'undefined') {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('start');
+          if (nextTab === 'following') url.searchParams.set('tab', 'following');
+          else url.searchParams.delete('tab');
+          window.history.replaceState(null, '', url.toString());
+        }
+      }
+      if (nextTab !== tab) {
+        setTab(nextTab);
+      } else if (hadStart) {
+        if (streamRef.current) streamRef.current.scrollTo({ top: 0 });
+        void loadReels(1, nextTab, false, false, { startId: null });
+      }
+    },
+    [user, router, startPostId, tab, loadReels]
+  );
+
+  // Instant TikTok tab switch & expanded-video Reels handoff
   useEffect(() => {
+    if (skipNextTabEffectRef.current) {
+      skipNextTabEffectRef.current = false;
+      return;
+    }
+
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
-      if (tab === 'following') url.searchParams.set('tab', 'following');
-      else url.searchParams.delete('tab');
+      if (startPostId) url.searchParams.set('start', startPostId);
+      else url.searchParams.delete('start');
+      if (!autoResolveTabRef.current) {
+        if (tab === 'following') url.searchParams.set('tab', 'following');
+        else url.searchParams.delete('tab');
+      }
       window.history.replaceState(null, '', url.toString());
+    }
+
+    if (startPostId) {
+      const hasImmediateSlide = Boolean(initialLaunch.handoff?.post);
+      void loadReels(1, tab, false, hasImmediateSlide, {
+        startId: startPostId,
+        requestAutoTab: autoResolveTabRef.current,
+      });
+      return;
     }
 
     const cached = readReelsCache(tab, user?.id);
@@ -718,14 +869,14 @@ export default function ReelsPage() {
       syncFollowMapFromReels(cached.items);
       if (streamRef.current) streamRef.current.scrollTo({ top: 0 });
       if (Date.now() - cached.ts > REELS_CACHE_TTL_MS) {
-        void loadReels(1, tab, false, true);
+        void loadReels(1, tab, false, true, { startId: null });
       }
       return;
     }
 
     if (streamRef.current) streamRef.current.scrollTo({ top: 0 });
-    void loadReels(1, tab, false, false);
-  }, [tab, user?.id, loadReels, syncFollowMapFromReels]);
+    void loadReels(1, tab, false, false, { startId: null });
+  }, [tab, startPostId, user?.id, loadReels, syncFollowMapFromReels, initialLaunch.handoff]);
 
   // Observe active slide & prefetch next batch early (TikTok infinite stream)
   useEffect(() => {
@@ -739,7 +890,7 @@ export default function ReelsPage() {
             if (!Number.isNaN(idx)) {
               setActiveIndex(idx);
               if (idx >= reels.length - 3 && hasMore && !loadingMore) {
-                void loadReels(page + 1, tab, true, true);
+                void loadReels(page + 1, tab, true, true, { startId: startPostId });
               }
             }
           }
@@ -751,7 +902,7 @@ export default function ReelsPage() {
       if (el) observer.observe(el);
     });
     return () => observer.disconnect();
-  }, [reels, hasMore, loadingMore, page, tab, loadReels]);
+  }, [reels, hasMore, loadingMore, page, tab, startPostId, loadReels]);
 
   const scrollToIndex = useCallback(
     (nextIdx: number) => {
@@ -872,7 +1023,7 @@ export default function ReelsPage() {
 
           <button
             type="button"
-            onClick={() => setTab('for_you')}
+            onClick={() => handleSelectTab('for_you')}
             className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-par-s font-semibold text-white transition-colors cursor-pointer ${
               tab === 'for_you' ? 'bg-white/12' : 'hover:bg-white/10 text-white/75'
             }`}
@@ -883,13 +1034,7 @@ export default function ReelsPage() {
 
           <button
             type="button"
-            onClick={() => {
-              if (!user) {
-                router.push('/auth/login');
-                return;
-              }
-              setTab('following');
-            }}
+            onClick={() => handleSelectTab('following')}
             className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-par-s font-semibold text-white transition-colors cursor-pointer ${
               tab === 'following' ? 'bg-white/12' : 'hover:bg-white/10 text-white/75'
             }`}
@@ -905,7 +1050,7 @@ export default function ReelsPage() {
             className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-par-s font-semibold text-white/80 hover:bg-white/10 hover:text-white transition-colors"
           >
             <Tv className="size-5 shrink-0" />
-            <span className="truncate">Watch Videos</span>
+            <span className="truncate">Videos</span>
           </Link>
           <Link
             href="/new/post"
@@ -930,13 +1075,7 @@ export default function ReelsPage() {
             <div className="pointer-events-auto flex min-w-0 flex-1 items-center justify-center gap-6 pr-10 text-par-m font-semibold drop-shadow-sm">
               <button
                 type="button"
-                onClick={() => {
-                  if (!user) {
-                    router.push('/auth/login');
-                    return;
-                  }
-                  setTab('following');
-                }}
+                onClick={() => handleSelectTab('following')}
                 className={`relative pb-1 cursor-pointer text-white transition-opacity ${
                   tab === 'following' ? 'opacity-100' : 'opacity-65'
                 }`}
@@ -948,7 +1087,7 @@ export default function ReelsPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setTab('for_you')}
+                onClick={() => handleSelectTab('for_you')}
                 className={`relative pb-1 cursor-pointer text-white transition-opacity ${
                   tab === 'for_you' ? 'opacity-100' : 'opacity-65'
                 }`}
@@ -977,12 +1116,12 @@ export default function ReelsPage() {
                 <p className="text-par-s text-white/65 max-w-xs">
                   {tab === 'following'
                     ? 'Follow creators in For You and their latest reels will appear here.'
-                    : 'Upload a video and toggle "Share to Reels feed" to publish the first reel.'}
+                    : 'Post a video anywhere on Grovia and it will automatically appear in Reels.'}
                 </p>
               </div>
               <div className="flex items-center gap-2.5">
                 {tab === 'following' ? (
-                  <Button size="sm" variant="primary" onClick={() => setTab('for_you')}>
+                  <Button size="sm" variant="primary" onClick={() => handleSelectTab('for_you')}>
                     Explore For You
                   </Button>
                 ) : (
@@ -1024,6 +1163,7 @@ export default function ReelsPage() {
                         muted={muted}
                         autoplayBlocked={autoplayBlocked}
                         followingAuthor={isFollowing}
+                        initialTime={idx === 0 && startPostId ? startInitialTimeRef.current : 0}
                         onAutoplayBlocked={handleAutoplayBlocked}
                         onToggleMute={() => setMutedPersist(!(muted || autoplayBlocked))}
                         onToggleFollowAuthor={handleToggleFollowAuthor}

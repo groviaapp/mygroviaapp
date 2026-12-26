@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -220,12 +220,14 @@ export function PostCard({
   onUpdated,
   onQuote,
   isDetailView = false,
+  reelSource = 'for_you',
 }: {
   post: SerializedPost;
   onDeleted?: (id: string) => void;
   onUpdated?: (id: string, patch: Partial<SerializedPost>) => void;
   onQuote?: (post: SerializedPost) => void;
   isDetailView?: boolean;
+  reelSource?: 'feed' | 'for_you';
 }) {
   const router = useRouter();
   const { user, bootstrap, locale, playAudio, soundbarTrack, isAudioPlaying, togglePlayAudio, socket } =
@@ -279,6 +281,37 @@ export function PostCard({
   const [submittingQuote, setSubmittingQuote] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
+  const handleExpandVideoInReels = useCallback(
+    (
+      targetPost: Partial<SerializedPost> & { id?: string; _id?: string; hashId?: string },
+      state: { currentTime: number; muted: boolean }
+    ) => {
+      const targetId = String(targetPost.id || targetPost._id || targetPost.hashId || '');
+      if (!targetId) return;
+      if (typeof window !== 'undefined') {
+        try {
+          window.sessionStorage.setItem(
+            'grovia_reels_launch_v1',
+            JSON.stringify({
+              post: {
+                ...targetPost,
+                id: String(targetPost.id || targetPost._id || targetId),
+              },
+              currentTime: state.currentTime,
+              muted: state.muted,
+              ts: Date.now(),
+            })
+          );
+        } catch {
+          // ignore storage errors
+        }
+      }
+      const tabParam = reelSource === 'feed' && user ? 'auto' : 'for_you';
+      router.push(`/reels?start=${encodeURIComponent(targetId)}&tab=${tabParam}`);
+    },
+    [reelSource, router, user]
+  );
 
   const liked = viewerReactions.length > 0;
 
@@ -1414,6 +1447,7 @@ export function PostCard({
                             key={m.id || `vid-${idx}`}
                             src={src}
                             poster={m.thumbnailUrl || m.lqipBase64 || undefined}
+                            onExpand={(state) => handleExpandVideoInReels(activePost, state)}
                           >
                             <VideoWatermarkOverlay watermarked={Boolean(m.metadata?.watermarked)} />
                           </FeedVideoPlayer>
@@ -1748,6 +1782,26 @@ export function PostCard({
                     poster={quotedVideos[0].thumbnailUrl || quotedVideos[0].lqipBase64 || undefined}
                     compact
                     className="mt-2"
+                    onExpand={(state) => {
+                      const qa = quoteData.author || quoteData.userId;
+                      handleExpandVideoInReels(
+                        {
+                          id: String(quoteData.id || quoteData._id || ''),
+                          _id: quoteData._id,
+                          hashId: quoteData.hashId || '',
+                          content: quoteData.content || '',
+                          type: quoteData.type || 'video',
+                          author: qa ? { _id: '', ...qa } : undefined,
+                          media: quotedMedia,
+                          reactionsCount: 0,
+                          commentsCount: 0,
+                          repostsCount: 0,
+                          viewsCount: 0,
+                          createdAt: quoteData.createdAt || new Date().toISOString(),
+                        },
+                        state
+                      );
+                    }}
                   />
                 )}
 

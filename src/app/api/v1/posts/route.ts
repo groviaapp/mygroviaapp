@@ -52,54 +52,10 @@ export async function GET(req: NextRequest) {
     // Dedicated ultra-fast TikTok-style Reels pipeline:
     // Avoids full-collection scans, scheduled-post checks, quote-post joins, and heavy feed ranking.
     if (mode === 'reels') {
-      const subTab = (searchParams.get('tab') || 'for_you').trim().toLowerCase();
+      const requestedTab = (searchParams.get('tab') || 'for_you').trim().toLowerCase();
+      const startParam = (searchParams.get('start') || '').trim();
       const seedParam = Number(searchParams.get('seed') || 0);
       const sessionSeed = Number.isFinite(seedParam) ? Math.abs(Math.floor(seedParam)) : 0;
-
-      if (subTab === 'following') {
-        if (!authCtx || followingIdsForViewer.length === 0) {
-          return apiSuccess([], { page, limit, total: 0, hasMore: false });
-        }
-      }
-
-      // Single bounded index query gets both recent video post IDs and their Media payloads
-      const videoMediaFilter: Record<string, unknown> = {
-        targetType: 'post',
-        type: MediaType.VIDEO,
-      };
-      if (subTab === 'following' && followingIdsForViewer.length > 0) {
-        videoMediaFilter.ownerId = { $in: followingIdsForViewer };
-      }
-
-      const recentVideoMedia = await Media.find(videoMediaFilter)
-        .sort({ createdAt: -1 })
-        .limit(180)
-        .lean();
-
-      if (recentVideoMedia.length === 0) {
-        return apiSuccess([], { page, limit, total: 0, hasMore: false });
-      }
-
-      const videoMediaMap = new Map<string, ReturnType<typeof serializeMedia>[]>();
-      const candidatePostIds: Types.ObjectId[] = [];
-      const seenCandidateIds = new Set<string>();
-      for (const m of recentVideoMedia) {
-        if (!m.targetId) continue;
-        const pid = String(m.targetId);
-        const serialized = serializeMedia(m as never);
-        if (!serialized.publicUrl && !serialized.url) continue;
-        const arr = videoMediaMap.get(pid) || [];
-        arr.push(serialized);
-        videoMediaMap.set(pid, arr);
-        if (!seenCandidateIds.has(pid)) {
-          seenCandidateIds.add(pid);
-          candidatePostIds.push(m.targetId as Types.ObjectId);
-        }
-      }
-
-      if (candidatePostIds.length === 0) {
-        return apiSuccess([], { page, limit, total: 0, hasMore: false });
-      }
 
       const reelAudienceClause: Record<string, unknown> = authCtx
         ? {
@@ -117,42 +73,142 @@ export async function GET(req: NextRequest) {
           };
 
       const hiddenPostSet = new Set(hiddenPostIds.map((id) => String(id)));
-      const filteredCandidateIds =
-        hiddenPostSet.size > 0
-          ? candidatePostIds.filter((oid) => !hiddenPostSet.has(String(oid)))
-          : candidatePostIds;
+      const blockedSet = new Set(hiddenAuthorIds.map((id) => String(id)));
+      const activeFollowing = followingIdsForViewer.filter((id) => !blockedSet.has(String(id)));
 
-      const reelFilter: Record<string, unknown> = {
-        _id: { $in: filteredCandidateIds },
-        status: { $in: [PostStatus.ACTIVE, PostStatus.PUBLISHED] },
-        $and: [reelAudienceClause],
-      };
+      // Resolve optional expanded starting video post so it is guaranteed at index 0
+      // regardless of age, followed status, or ranking window.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let startDoc: any = null;
+      let startVideoMedia: ReturnType<typeof serializeMedia>[] = [];
+      if (startParam) {
+        const startLookup = Types.ObjectId.isValid(startParam)
+          ? { _id: new Types.ObjectId(startParam) }
+          : { hashId: startParam };
+        const foundStart = await Post.findOne({
+          ...startLookup,
+          status: { $in: [PostStatus.ACTIVE, PostStatus.PUBLISHED] },
+          $and: [reelAudienceClause],
+        })
+          .select(
+            '_id hashId userId title content isReel audience commentsDisabled isPaid price subscribersOnly reactionSummary commentsCount repostsCount viewsCount createdAt'
+          )
+          .populate('userId', 'username firstName lastName avatar verified type')
+          .lean();
 
-      if (subTab === 'following') {
-        const blockedSet = new Set(hiddenAuthorIds.map((id) => String(id)));
-        const activeFollowing = followingIdsForViewer.filter((id) => !blockedSet.has(String(id)));
-        if (activeFollowing.length === 0) {
-          return apiSuccess([], { page, limit, total: 0, hasMore: false });
+        if (foundStart && foundStart.userId) {
+          const foundMedia = await Media.find({
+            targetType: 'post',
+            targetId: foundStart._id,
+            type: MediaType.VIDEO,
+          })
+            .sort({ order: 1, createdAt: 1 })
+            .lean();
+          const serializedStart = foundMedia
+            .map((m) => serializeMedia(m as never))
+            .filter((m) => Boolean(m.publicUrl || m.url));
+          if (serializedStart.length > 0) {
+            startDoc = foundStart;
+            startVideoMedia = serializedStart;
+          }
         }
-        reelFilter.userId = { $in: activeFollowing };
-      } else if (hiddenAuthorIds.length > 0) {
-        reelFilter.userId = { $nin: hiddenAuthorIds };
       }
 
-      const reelDocs = await Post.find(reelFilter)
-        .select(
-          '_id hashId userId title content isReel audience commentsDisabled isPaid price subscribersOnly reactionSummary commentsCount repostsCount viewsCount createdAt'
-        )
-        .sort({ createdAt: -1 })
-        .limit(120)
-        .populate('userId', 'username firstName lastName avatar verified type')
-        .lean();
+      // When launched from a feed with tab=auto, choose Following if the viewer follows
+      // the expanded video's creator and has other followed reels; otherwise use For You.
+      let subTab: 'for_you' | 'following' = requestedTab === 'following' ? 'following' : 'for_you';
+      if (requestedTab === 'auto' && authCtx && activeFollowing.length > 0) {
+        const startAuthorId = startDoc
+          ? String((startDoc.userId as { _id?: unknown } | null)?._id || startDoc.userId || '')
+          : '';
+        if (startAuthorId && followingSetForViewer.has(startAuthorId)) {
+          const otherFollowedVideo = await Media.exists({
+            targetType: 'post',
+            type: MediaType.VIDEO,
+            ownerId: { $in: activeFollowing },
+            ...(startDoc ? { targetId: { $ne: startDoc._id } } : {}),
+          });
+          if (otherFollowedVideo) {
+            subTab = 'following';
+          }
+        }
+      }
 
-      // Only include reels that actually have playable video media and valid author
-      const playableReels = reelDocs.filter((p) => {
-        const mediaArr = videoMediaMap.get(String(p._id));
-        return Boolean(mediaArr && mediaArr.length > 0 && p.userId);
-      });
+      const videoMediaMap = new Map<string, ReturnType<typeof serializeMedia>[]>();
+      if (startDoc && startVideoMedia.length > 0) {
+        videoMediaMap.set(String(startDoc._id), startVideoMedia);
+      }
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let playableReels: any[] = [];
+
+      const canQueryFollowing = subTab !== 'following' || (Boolean(authCtx) && activeFollowing.length > 0);
+      if (canQueryFollowing) {
+        // Single bounded index query gets both recent video post IDs and their Media payloads
+        const videoMediaFilter: Record<string, unknown> = {
+          targetType: 'post',
+          type: MediaType.VIDEO,
+        };
+        if (subTab === 'following' && activeFollowing.length > 0) {
+          videoMediaFilter.ownerId = { $in: activeFollowing };
+        }
+
+        const recentVideoMedia = await Media.find(videoMediaFilter)
+          .sort({ createdAt: -1 })
+          .limit(180)
+          .lean();
+
+        const candidatePostIds: Types.ObjectId[] = [];
+        const seenCandidateIds = new Set<string>();
+        for (const m of recentVideoMedia) {
+          if (!m.targetId) continue;
+          const pid = String(m.targetId);
+          if (startDoc && pid === String(startDoc._id)) continue;
+          const serialized = serializeMedia(m as never);
+          if (!serialized.publicUrl && !serialized.url) continue;
+          const arr = videoMediaMap.get(pid) || [];
+          arr.push(serialized);
+          videoMediaMap.set(pid, arr);
+          if (!seenCandidateIds.has(pid)) {
+            seenCandidateIds.add(pid);
+            candidatePostIds.push(m.targetId as Types.ObjectId);
+          }
+        }
+
+        const filteredCandidateIds =
+          hiddenPostSet.size > 0
+            ? candidatePostIds.filter((oid) => !hiddenPostSet.has(String(oid)))
+            : candidatePostIds;
+
+        if (filteredCandidateIds.length > 0) {
+          const reelFilter: Record<string, unknown> = {
+            _id: { $in: filteredCandidateIds },
+            status: { $in: [PostStatus.ACTIVE, PostStatus.PUBLISHED] },
+            $and: [reelAudienceClause],
+          };
+
+          if (subTab === 'following') {
+            reelFilter.userId = { $in: activeFollowing };
+          } else if (hiddenAuthorIds.length > 0) {
+            reelFilter.userId = { $nin: hiddenAuthorIds };
+          }
+
+          const reelDocs = await Post.find(reelFilter)
+            .select(
+              '_id hashId userId title content isReel audience commentsDisabled isPaid price subscribersOnly reactionSummary commentsCount repostsCount viewsCount createdAt'
+            )
+            .sort({ createdAt: -1 })
+            .limit(120)
+            .populate('userId', 'username firstName lastName avatar verified type')
+            .lean();
+
+          // Only include reels that actually have playable video media and valid author
+          playableReels = reelDocs.filter((p) => {
+            const mediaArr = videoMediaMap.get(String(p._id));
+            return Boolean(mediaArr && mediaArr.length > 0 && p.userId);
+          });
+        }
+      }
 
       let orderedReels = playableReels;
       if (subTab !== 'following') {
@@ -168,7 +224,7 @@ export async function GET(req: NextRequest) {
 
         const scored = playableReels.map((p) => {
           const likes = Array.isArray(p.reactionSummary)
-            ? p.reactionSummary.reduce((sum, r) => sum + ((r as { count?: number }).count || 0), 0)
+            ? p.reactionSummary.reduce((sum: number, r: { count?: number }) => sum + (r.count || 0), 0)
             : 0;
           const comments = Number(p.commentsCount || 0);
           const reposts = Number(p.repostsCount || 0);
@@ -195,7 +251,9 @@ export async function GET(req: NextRequest) {
         // Interleave creators so the user doesn't see consecutive reels from the same creator
         const interleaved: typeof playableReels = [];
         const queue = [...scored];
-        let lastAuthor = '';
+        let lastAuthor = startDoc
+          ? String((startDoc.userId as { _id?: unknown } | null)?._id || startDoc.userId || '')
+          : '';
         while (queue.length > 0) {
           let pickIdx = queue.findIndex((item) => item.authorId !== lastAuthor);
           if (pickIdx === -1) pickIdx = 0;
@@ -206,12 +264,26 @@ export async function GET(req: NextRequest) {
         orderedReels = interleaved;
       }
 
+      if (startDoc) {
+        const startIdStr = String(startDoc._id);
+        orderedReels = [
+          startDoc,
+          ...orderedReels.filter((p) => String(p._id) !== startIdStr),
+        ];
+      }
+
       const startIdx = (page - 1) * limit;
       const pageSlice = orderedReels.slice(startIdx, startIdx + limit);
       const hasMoreReels = orderedReels.length > startIdx + limit;
 
       if (pageSlice.length === 0) {
-        return apiSuccess([], { page, limit, total: orderedReels.length, hasMore: false });
+        return apiSuccess([], {
+          page,
+          limit,
+          total: orderedReels.length,
+          hasMore: false,
+          resolvedTab: subTab,
+        });
       }
 
       const pageIds = pageSlice.map((p) => p._id);
@@ -245,7 +317,7 @@ export async function GET(req: NextRequest) {
 
       const items = pageSlice.map((p) => {
         const reactionsCount = Array.isArray(p.reactionSummary)
-          ? p.reactionSummary.reduce((sum, r) => sum + ((r as { count?: number }).count || 0), 0)
+          ? p.reactionSummary.reduce((sum: number, r: { count?: number }) => sum + (r.count || 0), 0)
           : 0;
         const authorObj = p.userId as { _id?: unknown } | null;
         const authorIdStr = String(authorObj?._id || p.userId || '');
@@ -269,6 +341,7 @@ export async function GET(req: NextRequest) {
         limit,
         total: orderedReels.length,
         hasMore: hasMoreReels,
+        resolvedTab: subTab,
       });
     }
 
@@ -772,11 +845,17 @@ export async function POST(req: NextRequest) {
     }
 
     let postType = PostType.TEXT;
+    let hasVideoMedia = false;
     if (body.poll) postType = PostType.POLL;
     else if (body.gifUrl) postType = PostType.GIF;
     else if (body.mediaIds && body.mediaIds.length > 0) {
-      const firstMedia = await Media.findById(body.mediaIds[0]).lean();
-      if (firstMedia?.type === MediaType.VIDEO) postType = PostType.VIDEO;
+      const validMediaIds = body.mediaIds.filter((id) => Types.ObjectId.isValid(id));
+      const mediaDocs = validMediaIds.length
+        ? await Media.find({ _id: { $in: validMediaIds } }).select('_id type').lean()
+        : [];
+      const firstMedia = mediaDocs.find((m) => String(m._id) === body.mediaIds![0]) || mediaDocs[0];
+      hasVideoMedia = mediaDocs.some((m) => m.type === MediaType.VIDEO);
+      if (firstMedia?.type === MediaType.VIDEO || hasVideoMedia) postType = PostType.VIDEO;
       else if (firstMedia?.type === MediaType.AUDIO) postType = PostType.AUDIO;
       else if (firstMedia?.type === MediaType.DOCUMENT) postType = PostType.DOCUMENT;
       else postType = PostType.IMAGE;
@@ -820,7 +899,7 @@ export async function POST(req: NextRequest) {
       isPaid,
       price: cleanPrice,
       subscribersOnly: Boolean(body.subscribersOnly),
-      isReel: Boolean(body.isReel && postType === PostType.VIDEO),
+      isReel: Boolean(postType === PostType.VIDEO || hasVideoMedia),
       linkSnapshot,
       poll: body.poll
         ? {

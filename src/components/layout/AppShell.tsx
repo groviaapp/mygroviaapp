@@ -301,7 +301,9 @@ export function AppShell({
               ? dict.nav.marketplace
               : pathname.startsWith('/jobs')
                 ? dict.nav.jobs
-                : pathname.startsWith('/games')
+                : pathname.startsWith('/watch')
+                  ? 'Videos'
+                  : pathname.startsWith('/games')
                   ? 'Games'
                   : pathname.startsWith('/wallet')
                     ? dict.nav.wallet
@@ -376,25 +378,35 @@ export function AppShell({
               <img
                 src={logoSrc}
                 alt={appName}
-                className="h-6 w-auto max-w-[120px] object-contain"
+                className="h-6 w-auto max-w-[96px] sm:max-w-[120px] object-contain"
                 suppressHydrationWarning
               />
             </Link>
 
-            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 z-10">
+            <div className="flex items-center gap-0.5 sm:gap-1 shrink-0 z-10">
               <button
                 type="button"
                 onClick={toggleTheme}
-                className="size-9 rounded-full hover:bg-fill-qt flex items-center justify-center text-lab-pr2 cursor-pointer"
+                className="size-8 sm:size-9 rounded-full hover:bg-fill-qt flex items-center justify-center text-lab-pr2 cursor-pointer"
                 aria-label="Toggle color theme"
                 suppressHydrationWarning
               >
                 {theme === 'dark' ? <Sun className="size-5" /> : <Moon className="size-5" />}
               </button>
+              <Link
+                href="/explore"
+                className={cn(
+                  'size-8 sm:size-9 rounded-full hover:bg-fill-qt flex items-center justify-center transition-colors',
+                  pathname.startsWith('/explore') ? 'text-lab-pr' : 'text-lab-pr2'
+                )}
+                aria-label="Search"
+              >
+                <Search className={cn('size-5', pathname.startsWith('/explore') && 'stroke-[2.4]')} />
+              </Link>
               {user ? (
                 <Link
                   href="/notifications"
-                  className="relative size-9 rounded-full hover:bg-fill-qt flex items-center justify-center text-lab-pr2"
+                  className="relative size-8 sm:size-9 rounded-full hover:bg-fill-qt flex items-center justify-center text-lab-pr2"
                   aria-label="Notifications"
                 >
                   <Bell className="size-5" />
@@ -405,7 +417,7 @@ export function AppShell({
                   )}
                 </Link>
               ) : loading ? (
-                <span className="size-9 rounded-full bg-fill-qt animate-pulse" aria-hidden="true" />
+                <span className="size-8 sm:size-9 rounded-full bg-fill-qt animate-pulse" aria-hidden="true" />
               ) : (
                 <Link
                   href="/auth/login"
@@ -605,7 +617,7 @@ export function AppShell({
                                 className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
                               >
                                 <Tv className="size-4 text-lab-sc shrink-0" />
-                                <span>Watch</span>
+                                <span>Videos</span>
                               </Link>
                             )}
                             {features?.liveStreaming !== false && (
@@ -958,8 +970,8 @@ export function AppShell({
             <Link href="/" className="flex items-center justify-center h-full text-lab-pr">
               <Home className={cn('size-[26px]', pathname === '/' ? 'stroke-[2.5]' : 'stroke-[1.75] text-lab-sc')} />
             </Link>
-            <Link href="/explore" className="flex items-center justify-center h-full text-lab-pr">
-              <Search className={cn('size-[26px]', pathname.startsWith('/explore') ? 'stroke-[2.5]' : 'stroke-[1.75] text-lab-sc')} />
+            <Link href="/watch" className="flex items-center justify-center h-full text-lab-pr" aria-label="Videos">
+              <Tv className={cn('size-[26px]', pathname.startsWith('/watch') ? 'stroke-[2.5]' : 'stroke-[1.75] text-lab-sc')} />
             </Link>
             <button
               type="button"
@@ -1046,7 +1058,7 @@ export function AppShell({
               title: 'Media & Play',
               items: [
                 features?.reels !== false && { label: 'Reels', href: '/reels', icon: Film },
-                features?.watch !== false && { label: 'Watch', href: '/watch', icon: Tv },
+                features?.watch !== false && { label: 'Videos', href: '/watch', icon: Tv },
                 features?.liveStreaming !== false && { label: 'Live', href: '/live-stream', icon: Radio },
                 features?.albums !== false && { label: 'Albums', href: '/albums', icon: Images },
                 features?.movies !== false && { label: 'Movies', href: '/movies', icon: Clapperboard },

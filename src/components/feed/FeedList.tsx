@@ -463,6 +463,7 @@ export function FeedList({
             >
               <PostCard
                 post={post}
+                reelSource={mode === 'feed' ? 'feed' : 'for_you'}
                 onDeleted={(id) => {
                   removePostFromAllFeedCaches(id);
                   setPosts((prev) => prev.filter((p) => p.id !== id && p._id !== id));

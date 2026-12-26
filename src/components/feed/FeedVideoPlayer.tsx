@@ -10,6 +10,7 @@ interface FeedVideoPlayerProps {
   className?: string;
   videoClassName?: string;
   compact?: boolean;
+  onExpand?: (state: { currentTime: number; muted: boolean }) => void;
   children?: React.ReactNode;
 }
 
@@ -58,6 +59,7 @@ export function FeedVideoPlayer({
   className,
   videoClassName,
   compact = false,
+  onExpand,
   children,
 }: FeedVideoPlayerProps) {
   const playerId = useId();
@@ -209,6 +211,12 @@ export function FeedVideoPlayer({
   function handleFullscreen(e: React.MouseEvent) {
     e.stopPropagation();
     const vid = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
+    if (onExpand) {
+      const currentPos = vid?.currentTime || 0;
+      if (vid && !vid.paused) vid.pause();
+      onExpand({ currentTime: currentPos, muted });
+      return;
+    }
     if (!vid) return;
     if (vid.requestFullscreen) {
       vid.requestFullscreen().catch(() => undefined);
@@ -351,7 +359,7 @@ export function FeedVideoPlayer({
                 <button
                   type="button"
                   onClick={handleFullscreen}
-                  aria-label="Fullscreen"
+                  aria-label={onExpand ? 'Expand in Reels' : 'Fullscreen'}
                   className="size-7 rounded-full bg-black/70 text-white hover:bg-black/90 flex items-center justify-center cursor-pointer transition-colors"
                 >
                   <Maximize2 className="size-3.5" />
