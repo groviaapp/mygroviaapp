@@ -226,13 +226,13 @@ export async function POST(
       return apiSuccess({ poll: pollPayload });
     }
 
-    // Reaction toggle on post or comment
+    // Reaction toggle/switch on post or comment (1 active Nova reaction per user per target)
     const targetObjId =
       body.targetType === 'comment' && body.commentId
         ? new Types.ObjectId(body.commentId)
         : post._id;
 
-    const existingReaction = await Reaction.findOne({
+    const existingSameReaction = await Reaction.findOne({
       targetType: body.targetType,
       targetId: targetObjId,
       userId: user._id,
@@ -240,9 +240,14 @@ export async function POST(
     });
 
     let active = false;
-    if (existingReaction) {
-      await Reaction.deleteOne({ _id: existingReaction._id });
+    if (existingSameReaction) {
+      await Reaction.deleteOne({ _id: existingSameReaction._id });
     } else {
+      await Reaction.deleteMany({
+        targetType: body.targetType,
+        targetId: targetObjId,
+        userId: user._id,
+      });
       await Reaction.create({
         targetType: body.targetType,
         targetId: targetObjId,

@@ -43,6 +43,13 @@ import { apiFetch } from '@/lib/api-client';
 import { formatRelativeTime } from '@/lib/i18n';
 import { resolveMediaUrl } from '@/lib/media-url';
 import { GiphyAttribution } from '@/components/feed/GiphyPicker';
+import {
+  FloatingReactionBar,
+  getNovaReactionById,
+  NOVA_REACTIONS,
+  NovaReactionDef,
+  NovaReactionIcon,
+} from '@/components/ui/reaction-picker';
 import { FeedVideoPlayer } from '@/components/feed/FeedVideoPlayer';
 import { getPostBackgroundPreset } from '@/lib/post-presets';
 import { cn } from '@/lib/utils';
@@ -193,6 +200,7 @@ export interface SerializedPost {
     };
   } | null;
   reactionsCount: number;
+  reactionSummary?: Array<{ unifiedId: string; nativeSymbol: string; count: number }>;
   commentsCount: number;
   repostsCount: number;
   viewsCount: number;
@@ -202,7 +210,7 @@ export interface SerializedPost {
   createdAt: string;
 }
 
-const LOVE_REACTION_ID = '2764-fe0f';
+const DEFAULT_REACTION_ID = '1f44d';
 
 export function PostCard({
   post,
@@ -246,6 +254,13 @@ export function PostCard({
 
   const [viewerReactions, setViewerReactions] = useState<string[]>(post.viewerReactions || []);
   const [reactionsCount, setReactionsCount] = useState(post.reactionsCount || 0);
+  const [reactionSummary, setReactionSummary] = useState<
+    Array<{ unifiedId: string; nativeSymbol: string; count: number }>
+  >(post.reactionSummary || []);
+  const [reactionBarOpen, setReactionBarOpen] = useState(false);
+  const reactionHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reactionLongPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressTriggeredRef = useRef(false);
   const [commentsCount, setCommentsCount] = useState(post.commentsCount || 0);
   const [repostsCount, setRepostsCount] = useState(post.repostsCount || 0);
   const [reposted, setReposted] = useState(Boolean(post.viewerReposted));
@@ -354,6 +369,11 @@ export function PostCard({
         return;
       }
       if (typeof data.reactionsCount === 'number') setReactionsCount(data.reactionsCount);
+      if (Array.isArray((data as { reactionSummary?: Array<{ unifiedId: string; nativeSymbol: string; count: number }> }).reactionSummary)) {
+        setReactionSummary(
+          (data as { reactionSummary: Array<{ unifiedId: string; nativeSymbol: string; count: number }> }).reactionSummary
+        );
+      }
       if (typeof data.repostsCount === 'number') setRepostsCount(data.repostsCount);
       if (data.poll && Array.isArray(data.poll.choices)) setPollState(data.poll);
     };
@@ -439,19 +459,44 @@ export function PostCard({
     }
   }
 
-  async function toggleReaction(unifiedId = LOVE_REACTION_ID) {
+  function openReactionBar() {
+    if (reactionHideTimerRef.current) {
+      clearTimeout(reactionHideTimerRef.current);
+      reactionHideTimerRef.current = null;
+    }
+    setReactionBarOpen(true);
+  }
+
+  function scheduleCloseReactionBar() {
+    if (reactionHideTimerRef.current) clearTimeout(reactionHideTimerRef.current);
+    reactionHideTimerRef.current = setTimeout(() => {
+      setReactionBarOpen(false);
+    }, 180);
+  }
+
+  async function toggleReaction(unifiedId?: string, nativeSymbol?: string) {
     if (!user) {
       error('Please sign in to react');
       return;
     }
+    const targetId = unifiedId || viewerReactions[0] || DEFAULT_REACTION_ID;
+    const def = getNovaReactionById(targetId) || NOVA_REACTIONS[0];
+    const targetSymbol = nativeSymbol || def.nativeSymbol;
+
     const prevReactions = viewerReactions;
     const prevCount = reactionsCount;
-    const isAlreadyReacted = prevReactions.includes(unifiedId);
-    const nextReactions = isAlreadyReacted
-      ? prevReactions.filter((id) => id !== unifiedId)
-      : [...prevReactions, unifiedId];
-    const nextCount = isAlreadyReacted ? Math.max(0, prevCount - 1) : prevCount + 1;
+    const prevSummary = reactionSummary;
+    const isAlreadySame = prevReactions.includes(targetId);
+    const hadAnyReaction = prevReactions.length > 0;
 
+    const nextReactions = isAlreadySame ? [] : [targetId];
+    const nextCount = isAlreadySame
+      ? Math.max(0, prevCount - 1)
+      : hadAnyReaction
+        ? prevCount
+        : prevCount + 1;
+
+    setReactionBarOpen(false);
     setViewerReactions(nextReactions);
     setReactionsCount(nextCount);
 
@@ -460,22 +505,27 @@ export function PostCard({
         active?: boolean;
         reacted?: boolean;
         reactionsCount?: number;
+        reactionSummary?: Array<{ unifiedId: string; nativeSymbol: string; count: number }>;
         viewerReactions?: string[];
       }>(`/posts/${post.id}/react`, {
         method: 'POST',
-        json: { action: 'react', unifiedId },
+        json: { action: 'react', unifiedId: targetId, nativeSymbol: targetSymbol },
       });
       if (Array.isArray(res.viewerReactions)) {
         setViewerReactions(res.viewerReactions);
       } else if (typeof res.reacted === 'boolean') {
-        setViewerReactions(res.reacted ? [unifiedId] : []);
+        setViewerReactions(res.reacted ? [targetId] : []);
       }
       if (typeof res.reactionsCount === 'number') {
         setReactionsCount(res.reactionsCount);
       }
+      if (Array.isArray(res.reactionSummary)) {
+        setReactionSummary(res.reactionSummary);
+      }
     } catch {
       setViewerReactions(prevReactions);
       setReactionsCount(prevCount);
+      setReactionSummary(prevSummary);
     }
   }
 
@@ -1658,20 +1708,92 @@ export function PostCard({
           );
         })()}
 
-        {/* Engagement Bar matching Facebook / TimelinePublication style */}
+        {/* Engagement Bar with Social-Node Nova Floating Reactions */}
         <div className="flex items-center justify-between pt-2.5 mt-1 border-t border-bord-tr text-lab-sc">
-          <button
-            type="button"
-            onClick={() => toggleReaction(LOVE_REACTION_ID)}
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-par-s font-semibold hover:bg-fill-tr hover:text-lab-pr transition-colors cursor-pointer',
-              liked && 'text-red-900 font-semibold'
-            )}
-            aria-label={liked ? 'Unlike post' : 'Like post'}
-          >
-            <Heart className={cn('h-[18px] w-[18px]', liked && 'fill-current')} />
-            <span>{reactionsCount}</span>
-          </button>
+          {(() => {
+            const activeReaction: NovaReactionDef | null =
+              viewerReactions.length > 0
+                ? getNovaReactionById(viewerReactions[0]) || NOVA_REACTIONS[0]
+                : null;
+            const topReactionIcons = (
+              reactionSummary.length > 0
+                ? [...reactionSummary]
+                    .sort((a, b) => (b.count || 0) - (a.count || 0))
+                    .slice(0, 3)
+                : activeReaction
+                  ? [{ unifiedId: activeReaction.unifiedId, nativeSymbol: activeReaction.nativeSymbol, count: reactionsCount }]
+                  : []
+            );
+
+            return (
+              <div
+                className="relative inline-flex items-center"
+                onMouseEnter={openReactionBar}
+                onMouseLeave={scheduleCloseReactionBar}
+              >
+                {reactionBarOpen && (
+                  <div className="absolute bottom-full left-0 pb-2 z-40">
+                    <FloatingReactionBar
+                      activeId={activeReaction?.unifiedId || null}
+                      onMouseEnter={openReactionBar}
+                      onMouseLeave={scheduleCloseReactionBar}
+                      onSelect={(r) => void toggleReaction(r.unifiedId, r.nativeSymbol)}
+                    />
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onTouchStart={() => {
+                    longPressTriggeredRef.current = false;
+                    if (reactionLongPressRef.current) clearTimeout(reactionLongPressRef.current);
+                    reactionLongPressRef.current = setTimeout(() => {
+                      longPressTriggeredRef.current = true;
+                      setReactionBarOpen(true);
+                    }, 320);
+                  }}
+                  onTouchEnd={() => {
+                    if (reactionLongPressRef.current) {
+                      clearTimeout(reactionLongPressRef.current);
+                      reactionLongPressRef.current = null;
+                    }
+                  }}
+                  onClick={() => {
+                    if (longPressTriggeredRef.current) {
+                      longPressTriggeredRef.current = false;
+                      return;
+                    }
+                    void toggleReaction();
+                  }}
+                  style={activeReaction ? { color: activeReaction.color } : undefined}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-par-s font-semibold hover:bg-fill-tr hover:text-lab-pr transition-colors cursor-pointer select-none',
+                    liked && 'font-bold'
+                  )}
+                  aria-label={activeReaction ? `Remove ${activeReaction.title} reaction` : 'React to post'}
+                >
+                  {activeReaction ? (
+                    <NovaReactionIcon unifiedId={activeReaction.unifiedId} size={19} className="size-[19px]" />
+                  ) : (
+                    <Heart className="h-[18px] w-[18px]" />
+                  )}
+                  {topReactionIcons.length > 1 && (
+                    <span className="inline-flex items-center -space-x-1 ml-0.5">
+                      {topReactionIcons.map((rx) => (
+                        <span
+                          key={rx.unifiedId}
+                          className="inline-flex size-4 items-center justify-center rounded-full bg-bg-pr ring-1 ring-bg-pr"
+                        >
+                          <NovaReactionIcon unifiedId={rx.unifiedId} nativeSymbol={rx.nativeSymbol} size={14} className="size-3.5" />
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                  <span>{reactionsCount}</span>
+                </button>
+              </div>
+            );
+          })()}
 
           {activePost.commentsDisabled ? (
             <span

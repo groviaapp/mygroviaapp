@@ -23,11 +23,19 @@ const SIZE_CLASSES: Record<NonNullable<AvatarProps['size']>, string> = {
   xl: 'h-24 w-24 text-title-2',
 };
 
-export function normalizeAvatarSrc(src?: string | null): string | undefined {
+export const DEFAULT_AVATAR_URL = '/assets/avatars/default-avatar.png';
+
+export function normalizeAvatarSrc(src?: string | null): string {
   const resolved = resolveMediaUrl(src);
-  if (!resolved) return undefined;
-  if (resolved === '/assets/avatars/default.png' || resolved === '/assets/avatars/default') {
-    return '/assets/avatars/default-avatar.png';
+  if (!resolved) return DEFAULT_AVATAR_URL;
+  if (
+    resolved === '/assets/avatars/default.png' ||
+    resolved === '/assets/avatars/default' ||
+    resolved.endsWith('/blank_profile.png') ||
+    resolved.endsWith('/blank_profile_male.png') ||
+    resolved.endsWith('/blank_profile_female.png')
+  ) {
+    return DEFAULT_AVATAR_URL;
   }
   return resolved;
 }
@@ -54,17 +62,17 @@ export function Avatar({
   const [failedForSrc, setFailedForSrc] = React.useState<string | null>(null);
   const [exhaustedForSrc, setExhaustedForSrc] = React.useState<string | null>(null);
 
-  const fallbackApplied = normalizedSrc != null && failedForSrc === normalizedSrc;
-  const imgError = normalizedSrc != null && exhaustedForSrc === normalizedSrc;
-  const effectiveSrc = fallbackApplied ? '/assets/avatars/default-avatar.png' : normalizedSrc;
+  const fallbackApplied = failedForSrc === normalizedSrc;
+  const imgError = exhaustedForSrc === normalizedSrc;
+  const effectiveSrc = fallbackApplied ? DEFAULT_AVATAR_URL : normalizedSrc;
   const initials = (fallback || alt || 'U').slice(0, 2).toUpperCase();
 
   React.useEffect(() => {
     const img = imgRef.current;
-    if (!img || !effectiveSrc || !normalizedSrc) return;
+    if (!img || !effectiveSrc) return;
     if (img.complete && img.naturalWidth === 0) {
       queueMicrotask(() => {
-        if (!fallbackApplied && normalizedSrc !== '/assets/avatars/default-avatar.png') {
+        if (!fallbackApplied && normalizedSrc !== DEFAULT_AVATAR_URL) {
           setFailedForSrc(normalizedSrc);
         } else {
           setExhaustedForSrc(normalizedSrc);
@@ -85,9 +93,9 @@ export function Avatar({
           decoding="async"
           suppressHydrationWarning
           onError={() => {
-            if (normalizedSrc && !fallbackApplied && normalizedSrc !== '/assets/avatars/default-avatar.png') {
+            if (!fallbackApplied && normalizedSrc !== DEFAULT_AVATAR_URL) {
               setFailedForSrc(normalizedSrc);
-            } else if (normalizedSrc) {
+            } else {
               setExhaustedForSrc(normalizedSrc);
             }
           }}

@@ -65,6 +65,7 @@ import { AvatarPresetPicker } from '@/components/profile/AvatarPresetPicker';
 import { apiFetch, uploadFileToR2 } from '@/lib/api-client';
 import { GiphyAttribution, GiphyPicker } from '@/components/feed/GiphyPicker';
 import { SupportCreatorModal } from '@/components/profile/SupportCreatorModal';
+import { FloatingReactionBar, NovaReactionIcon } from '@/components/ui/reaction-picker';
 import { useApp } from '@/components/providers/AppContext';
 import { useToast } from '@/components/providers/ToastProvider';
 import { getFirebaseClientFirestore, markFirestoreDisabled } from '@/lib/firebase/client';
@@ -444,6 +445,7 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
   const [groupInfoOpen, setGroupInfoOpen] = useState(false);
   const [directInfoOpen, setDirectInfoOpen] = useState(false);
   const [mobileActionMsg, setMobileActionMsg] = useState<ChatMessage | null>(null);
+  const [moreMenuMsgId, setMoreMenuMsgId] = useState<string | null>(null);
   const [reactionPickerMsgId, setReactionPickerMsgId] = useState<string | null>(null);
   const [showGifPicker, setShowGifPicker] = useState(false);
   const [showStickerPicker, setShowStickerPicker] = useState(false);
@@ -1495,6 +1497,23 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!moreMenuMsgId && !reactionPickerMsgId) return;
+    const onClosePopovers = () => {
+      setMoreMenuMsgId(null);
+      setReactionPickerMsgId(null);
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClosePopovers();
+    };
+    document.addEventListener('click', onClosePopovers);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('click', onClosePopovers);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [moreMenuMsgId, reactionPickerMsgId]);
 
   useEffect(() => {
     if (!middleFullScreen) return;
@@ -3773,7 +3792,8 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                       const senderName =
                         `${m.sender?.firstName || ''} ${m.sender?.lastName || ''}`.trim() ||
                         (m.sender?.username ? `@${m.sender.username}` : 'User');
-                      const displayMessageControls = reactionPickerMsgId === m.id;
+                      const displayMessageControls =
+                        reactionPickerMsgId === m.id || moreMenuMsgId === m.id;
                       const isLastMessage = idx === messages.length - 1;
 
                       if (m.type === 'system') {
@@ -3812,7 +3832,8 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                               onContextMenu={(e) => {
                                 if (m.isDeleted) return;
                                 e.preventDefault();
-                                setMobileActionMsg(m);
+                                setReactionPickerMsgId(null);
+                                setMoreMenuMsgId((prev) => (prev === m.id ? null : m.id));
                               }}
                               className={cn(
                                 'flex items-end gap-2',
@@ -3906,7 +3927,7 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                                     )}
                                   </div>
 
-                                  {/* Nova Hover Actions (React, Reply, More) */}
+                                  {/* Nova Hover Actions (React, Reply, simple inline More dropdown) */}
                                   {!m.isDeleted && (
                                     <div
                                       className={cn(
@@ -3916,14 +3937,16 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                                           : 'opacity-100 md:opacity-0 md:group-hover/msg:opacity-100 md:group-focus-within/msg:opacity-100'
                                       )}
                                     >
+                                      {/* Nova Floating Reactions Picker */}
                                       <div className="relative">
                                         <button
                                           type="button"
                                           onClick={(e) => {
                                             e.stopPropagation();
+                                            setMoreMenuMsgId(null);
                                             setReactionPickerMsgId((prev) => (prev === m.id ? null : m.id));
                                           }}
-                                          className="hidden md:inline-flex size-7 rounded-full items-center justify-center text-lab-tr hover:bg-fill-qt hover:text-brand-900 cursor-pointer transition-colors"
+                                          className="inline-flex size-6.5 rounded-full items-center justify-center text-lab-tr hover:bg-fill-qt hover:text-brand-900 cursor-pointer transition-colors"
                                           title="React"
                                           aria-label="React"
                                         >
@@ -3931,25 +3954,19 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                                         </button>
                                         {reactionPickerMsgId === m.id && (
                                           <div
+                                            onClick={(e) => e.stopPropagation()}
                                             className={cn(
-                                              'absolute bottom-8 z-30 flex items-center gap-1 rounded-full border border-bord-pr bg-bg-pr px-2 py-1 shadow-xl',
+                                              'absolute bottom-8 z-40',
                                               mine ? 'right-0' : 'left-0'
                                             )}
                                           >
-                                            {CHAT_REACTIONS.map((r) => (
-                                              <button
-                                                key={r.unifiedId}
-                                                type="button"
-                                                onClick={(e) => {
-                                                  e.stopPropagation();
-                                                  setReactionPickerMsgId(null);
-                                                  void handleToggleReaction(m.id, r.unifiedId, r.nativeSymbol);
-                                                }}
-                                                className="size-7 rounded-full hover:bg-fill-qt flex items-center justify-center text-base cursor-pointer transition-transform hover:scale-115"
-                                              >
-                                                {r.nativeSymbol}
-                                              </button>
-                                            ))}
+                                            <FloatingReactionBar
+                                              compact
+                                              onSelect={(r) => {
+                                                setReactionPickerMsgId(null);
+                                                void handleToggleReaction(m.id, r.unifiedId, r.nativeSymbol);
+                                              }}
+                                            />
                                           </div>
                                         )}
                                       </div>
@@ -3958,33 +3975,134 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                                         type="button"
                                         onClick={(e) => {
                                           e.stopPropagation();
+                                          setMoreMenuMsgId(null);
+                                          setReactionPickerMsgId(null);
                                           setReplyTo(m);
                                           messageInputRef.current?.focus();
                                         }}
-                                        className="hidden md:inline-flex size-7 rounded-full items-center justify-center text-lab-tr hover:bg-fill-qt hover:text-brand-900 cursor-pointer transition-colors"
+                                        className="inline-flex size-6.5 rounded-full items-center justify-center text-lab-tr hover:bg-fill-qt hover:text-brand-900 cursor-pointer transition-colors"
                                         title="Reply"
                                         aria-label="Reply"
                                       >
                                         <CornerUpLeft className="size-4" />
                                       </button>
 
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          setMobileActionMsg(m);
-                                        }}
-                                        className="inline-flex size-7 rounded-full items-center justify-center text-lab-tr hover:bg-fill-qt hover:text-lab-pr cursor-pointer transition-colors"
-                                        title="More"
-                                        aria-label="Message options"
-                                      >
-                                        <MoreHorizontal className="size-4" />
-                                      </button>
+                                      {/* Exact Social-Node Nova simple inline More dropdown */}
+                                      <div className="relative inline-flex">
+                                        <button
+                                          type="button"
+                                          aria-haspopup="menu"
+                                          aria-expanded={moreMenuMsgId === m.id}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setReactionPickerMsgId(null);
+                                            setMoreMenuMsgId((prev) => (prev === m.id ? null : m.id));
+                                          }}
+                                          className={cn(
+                                            'inline-flex size-6.5 rounded-full items-center justify-center text-lab-tr hover:bg-fill-qt hover:text-lab-pr cursor-pointer transition-colors',
+                                            moreMenuMsgId === m.id && 'bg-fill-qt text-lab-pr'
+                                          )}
+                                          title="More"
+                                          aria-label="More"
+                                        >
+                                          <MoreHorizontal className="size-4" />
+                                        </button>
+
+                                        {moreMenuMsgId === m.id && (
+                                          <div
+                                            role="menu"
+                                            onClick={(e) => e.stopPropagation()}
+                                            className={cn(
+                                              'absolute bottom-8 z-50 w-40 rounded-2xl border border-bord-pr bg-bg-pr p-1 shadow-xl',
+                                              mine ? 'right-0' : 'left-0'
+                                            )}
+                                          >
+                                            {m.content && (
+                                              <button
+                                                type="button"
+                                                role="menuitem"
+                                                onClick={() => {
+                                                  setMoreMenuMsgId(null);
+                                                  void navigator.clipboard?.writeText(m.content || '').then(
+                                                    () => success('Message copied'),
+                                                    () => undefined
+                                                  );
+                                                }}
+                                                className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-[13px] font-medium text-lab-pr hover:bg-fill-qt transition-colors cursor-pointer"
+                                              >
+                                                <Copy className="size-4 shrink-0 text-lab-sc" />
+                                                <span>Copy</span>
+                                              </button>
+                                            )}
+                                            <button
+                                              type="button"
+                                              role="menuitem"
+                                              onClick={() => {
+                                                setMoreMenuMsgId(null);
+                                                void handlePinToggle(m.id);
+                                              }}
+                                              className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-[13px] font-medium text-lab-pr hover:bg-fill-qt transition-colors cursor-pointer"
+                                            >
+                                              {pinnedMessages.some((pm) => pm.id === m.id) ? (
+                                                <>
+                                                  <PinOff className="size-4 shrink-0 text-lab-sc" />
+                                                  <span>Unpin</span>
+                                                </>
+                                              ) : (
+                                                <>
+                                                  <Pin className="size-4 shrink-0 text-lab-sc" />
+                                                  <span>Pin</span>
+                                                </>
+                                              )}
+                                            </button>
+                                            <button
+                                              type="button"
+                                              role="menuitem"
+                                              onClick={() => {
+                                                setMoreMenuMsgId(null);
+                                                setForwardMsg(m);
+                                                setForwardTargets([]);
+                                              }}
+                                              className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-[13px] font-medium text-lab-pr hover:bg-fill-qt transition-colors cursor-pointer"
+                                            >
+                                              <Forward className="size-4 shrink-0 text-lab-sc" />
+                                              <span>Forward</span>
+                                            </button>
+                                            {m.content && (
+                                              <button
+                                                type="button"
+                                                role="menuitem"
+                                                onClick={() => {
+                                                  setMoreMenuMsgId(null);
+                                                  void handleTranslateMessage(m);
+                                                }}
+                                                className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-[13px] font-medium text-lab-pr hover:bg-fill-qt transition-colors cursor-pointer"
+                                              >
+                                                <Languages className="size-4 shrink-0 text-lab-sc" />
+                                                <span>{msgTranslations[m.id] ? 'Original' : 'Translate'}</span>
+                                              </button>
+                                            )}
+                                            <div className="-mx-1 my-1 border-t border-bord-tr" role="separator" />
+                                            <button
+                                              type="button"
+                                              role="menuitem"
+                                              onClick={() => {
+                                                setMoreMenuMsgId(null);
+                                                void handleDeleteMessage(m.id, mine ? 'global' : 'local');
+                                              }}
+                                              className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-[13px] font-medium text-red-900 hover:bg-red-900/10 transition-colors cursor-pointer"
+                                            >
+                                              <Trash2 className="size-4 shrink-0" />
+                                              <span>Remove</span>
+                                            </button>
+                                          </div>
+                                        )}
+                                      </div>
                                     </div>
                                   )}
                                 </div>
 
-                                {/* Reactions Summary Pills */}
+                                {/* Nova Reactions Summary Pills */}
                                 {!m.isDeleted && m.reactionSummary && m.reactionSummary.length > 0 && (
                                   <div className="flex flex-wrap items-center gap-1 -mt-0.5">
                                     {m.reactionSummary.map((rs) => (
@@ -3994,10 +4112,15 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                                         onClick={() =>
                                           void handleToggleReaction(m.id, rs.unifiedId, rs.nativeSymbol)
                                         }
-                                        className="inline-flex items-center gap-1 rounded-full bg-bg-pr hover:bg-fill-qt border border-bord-pr shadow-2xs px-2 py-0.5 text-[11px] text-lab-pr cursor-pointer transition-colors"
+                                        className="inline-flex items-center gap-1 rounded-full bg-bg-pr hover:bg-fill-qt border border-bord-pr shadow-2xs px-1.5 py-0.5 text-[11px] text-lab-pr cursor-pointer transition-colors"
                                       >
-                                        <span>{rs.nativeSymbol}</span>
-                                        <span className="font-semibold text-lab-sc">{rs.count}</span>
+                                        <NovaReactionIcon
+                                          unifiedId={rs.unifiedId}
+                                          nativeSymbol={rs.nativeSymbol}
+                                          size={15}
+                                          className="size-[15px]"
+                                        />
+                                        <span className="font-semibold text-lab-sc pr-0.5">{rs.count}</span>
                                       </button>
                                     ))}
                                   </div>

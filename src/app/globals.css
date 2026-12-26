@@ -304,3 +304,92 @@ input[type="number"] {
     transform: translateX(100%);
   }
 }
+
+/* Social-Node Nova floating reaction animations */
+@keyframes nova-reaction-in {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.7);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes nova-reaction-bounce {
+  0%, 100% { transform: translateY(0) scale(1); }
+  40% { transform: translateY(-4px) scale(1.06); }
+  70% { transform: translateY(-1px) scale(0.98); }
+}
+
+@keyframes nova-reaction-heartbeat {
+  0%, 100% { transform: scale(1); }
+  25% { transform: scale(1.16); }
+  45% { transform: scale(0.96); }
+  65% { transform: scale(1.12); }
+}
+
+@keyframes nova-reaction-swing {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(10deg); }
+  55% { transform: rotate(-10deg); }
+  80% { transform: rotate(5deg); }
+}
+
+@keyframes nova-reaction-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.12); }
+}
+
+@keyframes nova-reaction-fade-down {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(2.5px); }
+}
+
+@keyframes nova-reaction-head-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-2px) rotate(-4deg); }
+  45% { transform: translateX(2px) rotate(4deg); }
+  70% { transform: translateX(-1.5px) rotate(-2deg); }
+}
+
+.animate-nova-reaction-in {
+  animation: nova-reaction-in 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.animate-nova-bounce {
+  animation: nova-reaction-bounce 1.2s ease-in-out infinite;
+}
+
+.animate-nova-heartbeat {
+  animation: nova-reaction-heartbeat 1.3s ease-in-out infinite;
+}
+
+.animate-nova-swing {
+  animation: nova-reaction-swing 1.4s ease-in-out infinite;
+}
+
+.animate-nova-pulse {
+  animation: nova-reaction-pulse 1.3s ease-in-out infinite;
+}
+
+.animate-nova-fade-down {
+  animation: nova-reaction-fade-down 1.5s ease-in-out infinite;
+}
+
+.animate-nova-head-shake {
+  animation: nova-reaction-head-shake 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-nova-reaction-in,
+  .animate-nova-bounce,
+  .animate-nova-heartbeat,
+  .animate-nova-swing,
+  .animate-nova-pulse,
+  .animate-nova-fade-down,
+  .animate-nova-head-shake {
+    animation: none;
+  }
+}
