@@ -33,6 +33,8 @@ import {
 import { AppShell } from '@/components/layout/AppShell';
 import { BackButton } from '@/components/ui/back-button';
 import { Avatar, VerifiedBadge, normalizeAvatarSrc, normalizeCoverSrc } from '@/components/ui/avatar';
+import { SystemEmblemBadge, SystemEmblemBadgeList } from '@/components/ui/emblem-badge';
+import type { SystemBadgeDef } from '@/lib/merits';
 import { Button } from '@/components/ui/button';
 import { Tabs } from '@/components/ui/tabs';
 import { Modal } from '@/components/ui/modal';
@@ -68,6 +70,7 @@ interface ProfileData {
   followersCount: number;
   followingCount: number;
   socialLinks?: Array<{ platform: string; url: string }>;
+  systemBadges?: SystemBadgeDef[];
   meritSummary?: {
     totalPoints: number;
     awardsCount: number;
@@ -82,6 +85,7 @@ interface ProfileData {
       code: string;
       name: string;
       emoji: string;
+      imageUrl?: string;
       count: number;
       points: number;
     }>;
@@ -739,9 +743,13 @@ export default function UserProfilePage() {
 
           {/* ProfileName.vue */}
           <div className="block">
-            <h1 className="text-title-2 font-bold leading-tight text-lab-pr flex items-center gap-1.5">
+            <h1 className="text-title-2 font-bold leading-tight text-lab-pr flex items-center gap-1.5 flex-wrap">
               <span>{fullName}</span>
-              {profile.verified && <VerifiedBadge />}
+              {profile.systemBadges && profile.systemBadges.length > 0 ? (
+                <SystemEmblemBadgeList badges={profile.systemBadges} size={20} max={5} />
+              ) : (
+                profile.verified && <VerifiedBadge />
+              )}
             </h1>
             <p className="text-par-n font-medium text-lab-sc mt-0.5">@{profile.username}</p>
 
@@ -839,9 +847,14 @@ export default function UserProfilePage() {
                   type="button"
                   onClick={() => setBadgesOpen(true)}
                   title={`${m.name} (×${m.count})`}
-                  className="inline-flex items-center gap-1 rounded-full border border-bord-pr bg-fill-qt/50 hover:bg-fill-qt px-2.5 py-1 text-cap-s font-medium text-lab-pr2 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-bord-pr bg-fill-qt/50 hover:bg-fill-qt px-2.5 py-1 text-cap-s font-medium text-lab-pr2 transition-colors cursor-pointer"
                 >
-                  <span>{m.emoji}</span>
+                  {m.imageUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img src={m.imageUrl} alt={m.name} className="size-4 object-contain" />
+                  ) : (
+                    <span>{m.emoji}</span>
+                  )}
                   <span>{m.name}</span>
                   {m.count > 1 && <span className="text-lab-sc">×{m.count}</span>}
                 </button>
@@ -939,7 +952,11 @@ export default function UserProfilePage() {
           <div className="min-w-0">
             <h1 className="text-title-2 font-semibold leading-tight text-lab-pr2 flex items-center gap-1.5 flex-wrap">
               <span className="truncate">{fullName}</span>
-              {profile.verified && <VerifiedBadge />}
+              {profile.systemBadges && profile.systemBadges.length > 0 ? (
+                <SystemEmblemBadgeList badges={profile.systemBadges} size={17} />
+              ) : (
+                profile.verified && <VerifiedBadge />
+              )}
             </h1>
             <p className="text-par-n font-medium text-lab-sc truncate mt-0.5">
               @{profile.username}
@@ -1034,7 +1051,12 @@ export default function UserProfilePage() {
                 onClick={() => setBadgesOpen(true)}
                 className="inline-flex items-center gap-1 rounded-full border border-bord-pr bg-fill-qt/50 px-2 py-1 text-cap-s font-medium text-lab-pr2 cursor-pointer"
               >
-                <span>{m.emoji}</span>
+                {m.imageUrl ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img src={m.imageUrl} alt={m.name} className="size-4 object-contain" />
+                ) : (
+                  <span>{m.emoji}</span>
+                )}
                 <span>{m.name}</span>
               </button>
             ))}
@@ -1421,6 +1443,25 @@ export default function UserProfilePage() {
               </p>
             </div>
 
+            {profile.systemBadges && profile.systemBadges.length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-cap-l font-bold uppercase tracking-wider text-lab-sc">
+                  System Badges
+                </h4>
+                <div className="flex flex-wrap gap-2">
+                  {profile.systemBadges.map((sb) => (
+                    <div
+                      key={sb.code}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-bord-pr bg-fill-qt/50 px-3 py-1.5 text-cap-l font-semibold text-lab-pr"
+                    >
+                      <SystemEmblemBadge badge={sb} size={18} />
+                      <span>{sb.label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {profile.meritSummary.topMerits.length > 0 && (
               <div className="space-y-2">
                 <h4 className="text-cap-l font-bold uppercase tracking-wider text-lab-sc">
@@ -1432,7 +1473,12 @@ export default function UserProfilePage() {
                       key={m.code}
                       className="rounded-xl border border-bord-pr p-2.5 flex items-center gap-2.5"
                     >
-                      <span className="text-xl">{m.emoji}</span>
+                      {m.imageUrl ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img src={m.imageUrl} alt={m.name} className="size-8 shrink-0 object-contain" />
+                      ) : (
+                        <span className="text-xl">{m.emoji}</span>
+                      )}
                       <div className="min-w-0">
                         <p className="text-par-s font-bold text-lab-pr truncate">{m.name}</p>
                         <p className="text-cap-s text-lab-sc">

@@ -11,9 +11,26 @@ export interface MeritCatalogItem {
   name: string;
   description: string;
   emoji: string;
+  imageUrl?: string;
   points: number;
-  category: 'community' | 'creator' | 'kindness';
+  category: 'core' | 'community' | 'creator';
   accentColor: string;
+}
+
+export type SystemBadgeCode =
+  | 'admin'
+  | 'moderator'
+  | 'founder'
+  | 'pro'
+  | 'trusted'
+  | 'verified'
+  | 'email_verified';
+
+export interface SystemBadgeDef {
+  code: SystemBadgeCode;
+  label: string;
+  description: string;
+  iconSrc: string;
 }
 
 export interface AchievementBadgeDef {
@@ -32,6 +49,92 @@ export interface MeritLevelInfo {
   progressPct: number;
 }
 
+export const SYSTEM_EMBLEM_BADGES: SystemBadgeDef[] = [
+  {
+    code: 'admin',
+    label: 'Administrator',
+    description: 'Platform administrator',
+    iconSrc: '/assets/badges/admin_badge.svg',
+  },
+  {
+    code: 'moderator',
+    label: 'Moderator',
+    description: 'Community safety & moderation',
+    iconSrc: '/assets/badges/moderator_badge.svg',
+  },
+  {
+    code: 'founder',
+    label: 'Founding Member',
+    description: 'Early Grovia pioneer',
+    iconSrc: '/assets/badges/founder_badge.svg',
+  },
+  {
+    code: 'pro',
+    label: 'Pro Member',
+    description: 'Active Grovia Pro subscriber',
+    iconSrc: '/assets/badges/pro_badge.svg',
+  },
+  {
+    code: 'trusted',
+    label: 'Trusted Member',
+    description: 'Earned 50+ merit points or active verified creator',
+    iconSrc: '/assets/badges/trusted_badge.svg',
+  },
+  {
+    code: 'verified',
+    label: 'Verified User',
+    description: 'Identity verified on Grovia',
+    iconSrc: '/assets/badges/verified_badge.svg',
+  },
+  {
+    code: 'email_verified',
+    label: 'Email Verified',
+    description: 'Confirmed email address',
+    iconSrc: '/assets/badges/email_verified_badge.svg',
+  },
+];
+
+export function computeSystemBadges(input: {
+  role?: string | null;
+  verified?: boolean;
+  emailVerified?: boolean;
+  isPro?: boolean;
+  meritPoints?: number;
+  publicationsCount?: number;
+  createdAt?: Date | string | null;
+}): SystemBadgeDef[] {
+  const active: SystemBadgeDef[] = [];
+  const byCode = new Map(SYSTEM_EMBLEM_BADGES.map((b) => [b.code, b]));
+  const push = (code: SystemBadgeCode) => {
+    const def = byCode.get(code);
+    if (def) active.push(def);
+  };
+
+  if (input.role === 'root' || input.role === 'admin') push('admin');
+  else if (input.role === 'moderator') push('moderator');
+
+  if (input.role === 'root') {
+    push('founder');
+  } else if (input.createdAt) {
+    const joined = new Date(input.createdAt).getTime();
+    if (!Number.isNaN(joined) && joined < new Date('2027-01-01T00:00:00Z').getTime()) {
+      // Early adopters in launch window with activity
+      if ((input.publicationsCount || 0) >= 3 || (input.meritPoints || 0) >= 20) {
+        push('founder');
+      }
+    }
+  }
+
+  if (input.isPro) push('pro');
+  if ((input.meritPoints || 0) >= 50 || (input.verified && (input.publicationsCount || 0) >= 10)) {
+    push('trusted');
+  }
+  if (input.verified) push('verified');
+  if (input.emailVerified) push('email_verified');
+
+  return active;
+}
+
 export const GIFT_CATALOG: GiftCatalogItem[] = [
   { code: 'coffee', name: 'Coffee Boost', description: 'Fuel their next creation', emoji: '☕', amount: 500 },
   { code: 'rose', name: 'Golden Rose', description: 'Show appreciation with style', emoji: '🌹', amount: 1000 },
@@ -42,19 +145,61 @@ export const GIFT_CATALOG: GiftCatalogItem[] = [
 
 export const MERIT_CATALOG: MeritCatalogItem[] = [
   {
+    code: 'collaboration',
+    name: 'Collaboration',
+    description: 'Works effortlessly with others and lifts the whole team',
+    emoji: '🤝',
+    imageUrl: '/assets/merits/Collaboration.png',
+    points: 15,
+    category: 'core',
+    accentColor: '#2563eb',
+  },
+  {
+    code: 'integrity',
+    name: 'Integrity',
+    description: 'Leads with honesty, reliability, and strong principles',
+    emoji: '🛡️',
+    imageUrl: '/assets/merits/Integrity.png',
+    points: 20,
+    category: 'core',
+    accentColor: '#059669',
+  },
+  {
+    code: 'quality',
+    name: 'Quality',
+    description: 'Consistently delivers thoughtful, high-craft contributions',
+    emoji: '🏆',
+    imageUrl: '/assets/merits/Quality.png',
+    points: 20,
+    category: 'core',
+    accentColor: '#d97706',
+  },
+  {
+    code: 'respect',
+    name: 'Respect',
+    description: 'Treats every voice with warmth, empathy, and dignity',
+    emoji: '💛',
+    imageUrl: '/assets/merits/Respect.png',
+    points: 15,
+    category: 'core',
+    accentColor: '#ea580c',
+  },
+  {
     code: 'helpful',
     name: 'Helpful Member',
     description: 'Answers questions and supports fellow members',
-    emoji: '🤝',
+    emoji: '🙌',
+    imageUrl: '/assets/merits/Collaboration.png',
     points: 10,
     category: 'community',
-    accentColor: '#2563eb',
+    accentColor: '#0891b2',
   },
   {
     code: 'top_creator',
     name: 'Top Creator',
-    description: 'Consistently publishes standout original content',
+    description: 'Publishes standout original content everyone loves',
     emoji: '🎬',
+    imageUrl: '/assets/merits/Quality.png',
     points: 15,
     category: 'creator',
     accentColor: '#e11d48',
@@ -64,6 +209,7 @@ export const MERIT_CATALOG: MeritCatalogItem[] = [
     name: 'Community Builder',
     description: 'Brings people together and grows vibrant spaces',
     emoji: '🏛️',
+    imageUrl: '/assets/merits/Integrity.png',
     points: 20,
     category: 'community',
     accentColor: '#7c3aed',
@@ -73,47 +219,26 @@ export const MERIT_CATALOG: MeritCatalogItem[] = [
     name: 'Mentor',
     description: 'Guides, teaches, and uplifts others generously',
     emoji: '🎓',
+    imageUrl: '/assets/merits/Respect.png',
     points: 15,
     category: 'community',
-    accentColor: '#0891b2',
-  },
-  {
-    code: 'innovator',
-    name: 'Innovator',
-    description: 'Sparks fresh ideas and creative conversations',
-    emoji: '💡',
-    points: 20,
-    category: 'creator',
-    accentColor: '#d97706',
-  },
-  {
-    code: 'trendsetter',
-    name: 'Trendsetter',
-    description: 'Starts moments the whole feed loves joining',
-    emoji: '🔥',
-    points: 15,
-    category: 'creator',
-    accentColor: '#ea580c',
-  },
-  {
-    code: 'kind_soul',
-    name: 'Kind Soul',
-    description: 'Keeps Grovia warm, respectful, and welcoming',
-    emoji: '💛',
-    points: 10,
-    category: 'kindness',
-    accentColor: '#ca8a04',
-  },
-  {
-    code: 'trusted_voice',
-    name: 'Trusted Voice',
-    description: 'Known for thoughtful, reliable insights',
-    emoji: '🛡️',
-    points: 25,
-    category: 'community',
-    accentColor: '#059669',
+    accentColor: '#0284c7',
   },
 ];
+
+export function getMeritCatalogByCode(code: string): MeritCatalogItem | undefined {
+  return MERIT_CATALOG.find((m) => m.code === code);
+}
+
+export function getCurrentMeritCycle(): { startDate: string; endDate: string } {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), 1);
+  const end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  return {
+    startDate: start.toISOString(),
+    endDate: end.toISOString(),
+  };
+}
 
 export const ACHIEVEMENT_BADGES: AchievementBadgeDef[] = [
   {

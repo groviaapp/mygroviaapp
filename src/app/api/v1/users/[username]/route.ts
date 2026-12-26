@@ -4,11 +4,16 @@ import { getOptionalAuth } from '@/lib/auth/session';
 import { apiError, apiSuccess, ForbiddenError, NotFoundError } from '@/lib/api-response';
 import { User } from '@/models/User';
 import { Block, Follow, Mute } from '@/models/SocialGraph';
-import { MeritAward, VirtualGiftLog } from '@/models/Monetization';
+import { MeritAward, UserProMembership, VirtualGiftLog } from '@/models/Monetization';
 import { FollowStatus, UserStatus } from '@/types/enums';
 import { isObjectIdLike } from '@/lib/hashids';
 import { resolveMediaUrl } from '@/lib/media-url';
-import { computeMeritLevel, evaluateAchievementBadges } from '@/lib/merits';
+import {
+  computeMeritLevel,
+  computeSystemBadges,
+  evaluateAchievementBadges,
+  getMeritCatalogByCode,
+} from '@/lib/merits';
 
 export async function GET(
   req: NextRequest,
@@ -98,17 +103,34 @@ export async function GET(
       );
     }
 
-    const [receivedMerits, meritsGivenCount, giftsSentCount] = await Promise.all([
+    const [receivedMerits, meritsGivenCount, giftsSentCount, isProActive] = await Promise.all([
       MeritAward.find({ recipientId: target._id })
         .select('badgeCode badgeName badgeEmoji points')
         .lean(),
       MeritAward.countDocuments({ senderId: target._id }),
       VirtualGiftLog.countDocuments({ senderId: target._id }),
+      UserProMembership.exists({
+        userId: target._id,
+        status: 'active',
+        expiresAt: { $gt: new Date() },
+      }),
     ]);
 
     const meritPoints = receivedMerits.reduce((sum, m) => sum + Number(m.points || 0), 0);
     const meritLevel = computeMeritLevel(meritPoints);
-    const meritGroupMap = new Map<string, { code: string; name: string; emoji: string; count: number; points: number }>();
+    const systemBadges = computeSystemBadges({
+      role: target.role,
+      verified: Boolean(target.verified),
+      emailVerified: Boolean(target.emailVerifiedAt),
+      isPro: Boolean(isProActive),
+      meritPoints,
+      publicationsCount: target.publicationsCount || 0,
+      createdAt: target.createdAt,
+    });
+    const meritGroupMap = new Map<
+      string,
+      { code: string; name: string; emoji: string; imageUrl?: string; count: number; points: number }
+    >();
     for (const m of receivedMerits) {
       const prev = meritGroupMap.get(m.badgeCode);
       if (prev) {
@@ -119,6 +141,7 @@ export async function GET(
           code: m.badgeCode,
           name: m.badgeName,
           emoji: m.badgeEmoji,
+          imageUrl: getMeritCatalogByCode(m.badgeCode)?.imageUrl,
           count: 1,
           points: Number(m.points || 0),
         });
@@ -150,6 +173,7 @@ export async function GET(
       followersCount: target.followersCount,
       followingCount: target.followingCount,
       socialLinks: target.socialLinks || [],
+      systemBadges,
       meritSummary: {
         totalPoints: meritPoints,
         awardsCount: receivedMerits.length,
