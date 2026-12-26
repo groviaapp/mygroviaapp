@@ -2,14 +2,16 @@ import crypto from 'crypto';
 import Stripe from 'stripe';
 import { connectDB } from '@/lib/db';
 import { Payment } from '@/models/Finance';
+import { Currency } from '@/models/System';
 import { User } from '@/models/User';
 import { PaymentStatus, PaymentType, TransactionType } from '@/types/enums';
 import { getSettingsGroup } from './settings.service';
-import { creditWalletIdempotent } from './wallet.service';
+import { creditWalletIdempotent, ensureWallet } from './wallet.service';
 import { dispatchNotification } from './notification.service';
 import { ValidationError } from '@/lib/api-response';
 import { writeAuditLog } from '@/lib/audit';
 import { getAppBaseUrl } from '@/lib/env';
+import { convertCurrency } from '@/lib/currency';
 
 export type PaymentDriverName = 'paystack' | 'stripe' | 'paypal' | 'yoo_kassa' | 'robokassa';
 
@@ -82,11 +84,17 @@ export async function initiateWalletDeposit(params: {
 
   await connectDB();
   const baseUrl = getAppBaseUrl();
-  const currency = (params.currency || appCfg.defaultCurrency || 'NGN').toUpperCase();
+  const [userWallet, currencyDocs] = await Promise.all([
+    ensureWallet(params.userId),
+    Currency.find({ status: true }).select('alpha3Code exchangeRate symbol symbolNative').lean(),
+  ]);
+  const currency = (params.currency || userWallet.currency || appCfg.defaultCurrency || 'NGN').toUpperCase();
   const paymentUuid: string = crypto.randomUUID();
 
   let referenceId: string = paymentUuid;
   let checkoutUrl = '';
+  let gatewayCurrency = currency;
+  let chargeAmount = params.amount;
 
   if (params.provider === 'paystack') {
     if (!acq.paystackStatus || !acq.paystackSecretKey) {
@@ -95,6 +103,8 @@ export async function initiateWalletDeposit(params: {
     const payer = await User.findById(params.userId).select('email').lean();
     const email = payer?.email || `user-${params.userId}@weto.app`;
     const psCurrency = (acq.paystackCurrency || currency || 'NGN').toUpperCase();
+    gatewayCurrency = psCurrency;
+    chargeAmount = convertCurrency(params.amount, currency, psCurrency, currencyDocs);
     const res = await fetch('https://api.paystack.co/transaction/initialize', {
       method: 'POST',
       headers: {
@@ -103,7 +113,7 @@ export async function initiateWalletDeposit(params: {
       },
       body: JSON.stringify({
         email,
-        amount: Math.round(params.amount * 100),
+        amount: Math.round(chargeAmount * 100),
         currency: psCurrency,
         reference: paymentUuid,
         callback_url: `${baseUrl}/api/v1/payments/callback/paystack`,
@@ -111,6 +121,10 @@ export async function initiateWalletDeposit(params: {
           paymentUuid,
           userId: params.userId,
           paymentType: PaymentType.DEPOSIT,
+          walletCurrency: currency,
+          walletAmount: params.amount,
+          gatewayCurrency: psCurrency,
+          chargeAmount,
         },
       }),
     });
@@ -128,13 +142,15 @@ export async function initiateWalletDeposit(params: {
     if (!acq.stripeStatus || !acq.stripeSecretKey) {
       throw new ValidationError('Stripe payment gateway is not configured.');
     }
+    gatewayCurrency = currency;
+    chargeAmount = convertCurrency(params.amount, currency, gatewayCurrency, currencyDocs);
     const zeroDecimalCurrencies = new Set([
       'BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA',
       'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF',
     ]);
-    const unitAmount = zeroDecimalCurrencies.has(currency)
-      ? Math.round(params.amount)
-      : Math.round(params.amount * 100);
+    const unitAmount = zeroDecimalCurrencies.has(gatewayCurrency)
+      ? Math.round(chargeAmount)
+      : Math.round(chargeAmount * 100);
     const stripe = new Stripe(acq.stripeSecretKey);
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
@@ -142,14 +158,20 @@ export async function initiateWalletDeposit(params: {
       line_items: [
         {
           price_data: {
-            currency: currency.toLowerCase(),
+            currency: gatewayCurrency.toLowerCase(),
             product_data: { name: `${appCfg.name} Wallet Deposit` },
             unit_amount: unitAmount,
           },
           quantity: 1,
         },
       ],
-      metadata: { paymentUuid, userId: params.userId, paymentType: PaymentType.DEPOSIT },
+      metadata: {
+        paymentUuid,
+        userId: params.userId,
+        paymentType: PaymentType.DEPOSIT,
+        walletCurrency: currency,
+        walletAmount: String(params.amount),
+      },
       success_url: `${baseUrl}/api/v1/payments/callback/stripe?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${baseUrl}/wallet?deposit=cancelled`,
     });
@@ -161,6 +183,13 @@ export async function initiateWalletDeposit(params: {
   } else if (params.provider === 'paypal') {
     if (!acq.paypalStatus || !acq.paypalClientId || !acq.paypalSecretKey) {
       throw new ValidationError('PayPal payment gateway is not configured.');
+    }
+    // PayPal does not support NGN; convert NGN wallet deposits accurately to USD for checkout
+    const ppSupported = new Set(['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY']);
+    gatewayCurrency = ppSupported.has(currency) ? currency : 'USD';
+    chargeAmount = convertCurrency(params.amount, currency, gatewayCurrency, currencyDocs);
+    if (chargeAmount < 0.01) {
+      throw new ValidationError('Converted PayPal checkout amount is too small.');
     }
     const ppBase =
       acq.paypalMode === 'live'
@@ -190,7 +219,7 @@ export async function initiateWalletDeposit(params: {
         purchase_units: [
           {
             custom_id: paymentUuid,
-            amount: { currency_code: currency, value: params.amount.toFixed(2) },
+            amount: { currency_code: gatewayCurrency, value: chargeAmount.toFixed(2) },
           },
         ],
         application_context: {
@@ -214,7 +243,9 @@ export async function initiateWalletDeposit(params: {
     if (!acq.ykStatus || !acq.ykShopId || !acq.ykSecretKey) {
       throw new ValidationError('YooKassa payment gateway is not configured.');
     }
-    const ykCurrency = acq.ykCurrency || 'RUB';
+    const ykCurrency = (acq.ykCurrency || 'RUB').toUpperCase();
+    gatewayCurrency = ykCurrency;
+    chargeAmount = convertCurrency(params.amount, currency, ykCurrency, currencyDocs);
     const res = await fetch('https://api.yookassa.ru/v3/payments', {
       method: 'POST',
       headers: {
@@ -223,7 +254,7 @@ export async function initiateWalletDeposit(params: {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        amount: { value: params.amount.toFixed(2), currency: ykCurrency },
+        amount: { value: chargeAmount.toFixed(2), currency: ykCurrency },
         confirmation: {
           type: 'redirect',
           return_url: `${baseUrl}/api/v1/payments/callback/yookassa?paymentUuid=${paymentUuid}`,
@@ -247,8 +278,11 @@ export async function initiateWalletDeposit(params: {
     if (!acq.rkStatus || !acq.rkMerchantLogin || !acq.rkPassOne) {
       throw new ValidationError('RoboKassa payment gateway is not configured.');
     }
+    const rkCurrency = (acq.rkCurrency || 'RUB').toUpperCase();
+    gatewayCurrency = rkCurrency;
+    chargeAmount = convertCurrency(params.amount, currency, rkCurrency, currencyDocs);
     const invId = crypto.randomInt(100000, 999999999);
-    const outSum = params.amount.toFixed(2);
+    const outSum = chargeAmount.toFixed(2);
     const sigStr = `${acq.rkMerchantLogin}:${outSum}:${invId}:${acq.rkPassOne}:Shp_uuid=${paymentUuid}`;
     const signature = crypto.createHash('md5').update(sigStr).digest('hex');
     referenceId = String(invId);
@@ -273,7 +307,10 @@ export async function initiateWalletDeposit(params: {
     status: PaymentStatus.PENDING,
     amount: params.amount,
     currency,
-    description: `${appCfg.name} Wallet Deposit`,
+    description:
+      gatewayCurrency !== currency
+        ? `${appCfg.name} Wallet Deposit (${chargeAmount.toFixed(2)} ${gatewayCurrency})`
+        : `${appCfg.name} Wallet Deposit`,
     idempotencyKey: `pay_${paymentUuid}`,
   });
 

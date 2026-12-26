@@ -875,6 +875,7 @@ export function AdminConfigSection({
   const [curName, setCurName] = useState('Nigerian Naira');
   const [curSymbol, setCurSymbol] = useState('₦');
   const [curSymbolNative, setCurSymbolNative] = useState('₦');
+  const [curRate, setCurRate] = useState('1550');
   const [curOrder, setCurOrder] = useState(1);
   const [locCode, setLocCode] = useState('fr');
   const [locName, setLocName] = useState('French');
@@ -1012,19 +1013,20 @@ export function AdminConfigSection({
       name: string;
       symbol: string;
       symbolNative?: string;
+      exchangeRate?: number;
       order?: number;
       usageCount?: number;
       status: boolean;
       isDefault?: boolean;
     }>;
     const CURRENCY_PRESETS = [
-      { code: 'NGN', name: 'Nigerian Naira', symbol: '₦' },
-      { code: 'USD', name: 'US Dollar', symbol: '$' },
-      { code: 'EUR', name: 'Euro', symbol: '€' },
-      { code: 'GBP', name: 'British Pound', symbol: '£' },
-      { code: 'GHS', name: 'Ghanaian Cedi', symbol: '₵' },
-      { code: 'KES', name: 'Kenyan Shilling', symbol: 'KSh' },
-      { code: 'ZAR', name: 'South African Rand', symbol: 'R' },
+      { code: 'NGN', name: 'Nigerian Naira', symbol: '₦', rate: 1550 },
+      { code: 'USD', name: 'US Dollar', symbol: '$', rate: 1 },
+      { code: 'EUR', name: 'Euro', symbol: '€', rate: 0.92 },
+      { code: 'GBP', name: 'British Pound', symbol: '£', rate: 0.79 },
+      { code: 'GHS', name: 'Ghanaian Cedi', symbol: '₵', rate: 15.5 },
+      { code: 'KES', name: 'Kenyan Shilling', symbol: 'KSh', rate: 129 },
+      { code: 'ZAR', name: 'South African Rand', symbol: 'R', rate: 18.5 },
     ];
     return (
       <div className="space-y-4">
@@ -1041,6 +1043,7 @@ export function AdminConfigSection({
                     setCurName(p.name);
                     setCurSymbol(p.symbol);
                     setCurSymbolNative(p.symbol);
+                    setCurRate(String(p.rate));
                   }}
                   className="rounded-full bg-fill-qt hover:bg-fill-tr px-2.5 py-1 text-cap-s font-semibold text-lab-pr2 cursor-pointer"
                 >
@@ -1049,7 +1052,7 @@ export function AdminConfigSection({
               ))}
             </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2">
             <Input
               placeholder="Code (NGN)"
               value={curCode}
@@ -1072,6 +1075,14 @@ export function AdminConfigSection({
             />
             <Input
               type="number"
+              step="any"
+              min={0.0001}
+              placeholder="Rate / 1 USD (e.g. 1550)"
+              value={curRate}
+              onChange={(e) => setCurRate(e.target.value)}
+            />
+            <Input
+              type="number"
               min={1}
               placeholder="Order"
               value={String(curOrder)}
@@ -1085,6 +1096,7 @@ export function AdminConfigSection({
                   name: curName.trim(),
                   symbol: curSymbol.trim(),
                   symbolNative: curSymbolNative.trim() || curSymbol.trim(),
+                  exchangeRate: Number(curRate) || 1,
                   order: curOrder,
                   status: true,
                 })
@@ -1100,6 +1112,14 @@ export function AdminConfigSection({
             .filter((c) => Boolean(c && c.alpha3Code))
             .map((c) => {
               const codeUpper = String(c.alpha3Code || '').toUpperCase();
+              const displayRate =
+                codeUpper === 'USD'
+                  ? 1
+                  : typeof c.exchangeRate === 'number' && c.exchangeRate > 0 && !(codeUpper === 'NGN' && c.exchangeRate === 1)
+                    ? c.exchangeRate
+                    : codeUpper === 'NGN'
+                      ? 1550
+                      : 1;
               return (
                 <div key={c._id || codeUpper} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-bord-pr p-3">
                   <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -1107,6 +1127,9 @@ export function AdminConfigSection({
                     <span className="text-lab-sc">
                       — {c.name} ({c.symbolNative || c.symbol})
                     </span>
+                    <Badge variant="outline">
+                      1 USD = {displayRate.toLocaleString()} {codeUpper}
+                    </Badge>
                     {typeof c.order === 'number' && (
                       <span className="text-cap-s text-lab-tr">#{c.order}</span>
                     )}
@@ -1125,6 +1148,7 @@ export function AdminConfigSection({
                         setCurName(c.name);
                         setCurSymbol(c.symbol);
                         setCurSymbolNative(c.symbolNative || c.symbol);
+                        setCurRate(String(displayRate));
                         setCurOrder(c.order || 1);
                       }}
                       title="Edit currency"
@@ -1145,6 +1169,7 @@ export function AdminConfigSection({
                           name: c.name,
                           symbol: c.symbol,
                           symbolNative: c.symbolNative || c.symbol,
+                          exchangeRate: displayRate,
                           order: c.order || 1,
                           status: v,
                         })

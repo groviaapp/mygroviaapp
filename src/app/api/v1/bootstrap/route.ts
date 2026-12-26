@@ -11,6 +11,7 @@ import { connectDB } from '@/lib/db';
 import { ensureDefaultCurrenciesAndLocales } from '@/services/localization-seed.service';
 import { ensureDefaultCommunityGroups, syncAutoJoinGroupsForUser } from '@/services/group-seed.service';
 import { resolveMediaUrl } from '@/lib/media-url';
+import { getExchangeRatePerUsd } from '@/lib/currency';
 
 let seedsCompleted = false;
 
@@ -224,6 +225,9 @@ export async function GET(req: NextRequest) {
       ...c,
       code: c.alpha3Code,
       symbol: c.symbolNative || c.symbol,
+      exchangeRate: getExchangeRatePerUsd(c.alpha3Code, [
+        { alpha3Code: c.alpha3Code, exchangeRate: typeof c.exchangeRate === 'number' ? c.exchangeRate : undefined },
+      ]),
     }));
 
     const normalizedLocales = locales.map((l) => ({

@@ -22,7 +22,12 @@ import { Select } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Modal } from '@/components/ui/modal';
 import { apiFetch } from '@/lib/api-client';
-import { formatCurrency } from '@/lib/currency';
+import {
+  convertCurrency,
+  CurrencyOption,
+  formatCurrency,
+  getExchangeRatePerUsd,
+} from '@/lib/currency';
 import { useApp } from '@/components/providers/AppContext';
 import { useToast } from '@/components/providers/ToastProvider';
 import { formatLocalizedDate } from '@/lib/i18n';
@@ -58,6 +63,8 @@ interface WalletTransactionItem {
 
 interface WalletPayload {
   wallet: { id: string; walletNumber: string; balance: number; currency: string };
+  currencies?: CurrencyOption[];
+  ngnPerUsd?: number;
   limits: {
     depositMin: number;
     depositMax: number;
@@ -90,6 +97,7 @@ export default function WalletPage() {
   const [data, setData] = useState<WalletPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [balanceHidden, setBalanceHidden] = useState(false);
+  const [displayCurrency, setDisplayCurrency] = useState<'wallet' | 'NGN' | 'USD'>('wallet');
   const [modalMode, setModalMode] = useState<'deposit' | 'transfer' | 'cashout' | null>(null);
   const [txFilter, setTxFilter] = useState<'all' | 'deposit' | 'transfer' | 'withdrawal'>('all');
   const [selectedTx, setSelectedTx] = useState<WalletTransactionItem | null>(null);
@@ -275,44 +283,88 @@ export default function WalletPage() {
         </div>
       ) : (
         <div className="p-4 sm:p-5 space-y-8">
-          {/* Exact PHP WalletOverview.vue layout & tokens */}
-          <div className="space-y-4">
-            <div className="flex items-end justify-between gap-2">
-              <div>
-                <h2 className="text-4xl sm:text-5xl leading-none font-bold text-mint dark:text-green-900">
-                  {balanceHidden
-                    ? '••••••'
-                    : formatCurrency(data.wallet.balance, data.wallet.currency, bootstrap?.currencies, locale)}
-                </h2>
-                <div className="inline-flex items-center gap-1.5 mt-2">
-                  <span className="text-par-n text-lab-sc">
-                    Current balance · #{data.wallet.walletNumber}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(data.wallet.walletNumber).then(
-                        () => success('Wallet number copied'),
-                        () => undefined
+          {/* Exact PHP WalletOverview.vue layout & tokens + accurate NGN <-> USD conversion */}
+          {(() => {
+            const activeCurrencies = data.currencies?.length ? data.currencies : bootstrap?.currencies;
+            const walletCur = (data.wallet.currency || bootstrap?.config?.defaultCurrency || 'NGN').toUpperCase();
+            const shownCur = displayCurrency === 'wallet' ? walletCur : displayCurrency;
+            const counterpartCur = shownCur === 'USD' ? 'NGN' : 'USD';
+            const shownBalance = convertCurrency(data.wallet.balance, walletCur, shownCur, activeCurrencies);
+            const counterpartBalance = convertCurrency(
+              data.wallet.balance,
+              walletCur,
+              counterpartCur,
+              activeCurrencies
+            );
+            const ngnPerUsd = data.ngnPerUsd || getExchangeRatePerUsd('NGN', activeCurrencies);
+
+            return (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <h2 className="text-4xl sm:text-5xl leading-none font-bold text-mint dark:text-green-900">
+                      {balanceHidden
+                        ? '••••••'
+                        : formatCurrency(shownBalance, shownCur, activeCurrencies, locale)}
+                    </h2>
+                    {!balanceHidden && (
+                      <p className="mt-1.5 text-cap-l font-medium text-lab-sc">
+                        ≈ {formatCurrency(counterpartBalance, counterpartCur, activeCurrencies, locale)}{' '}
+                        <span className="text-lab-tr">
+                          (1 USD = {formatCurrency(ngnPerUsd, 'NGN', activeCurrencies, locale)})
+                        </span>
+                      </p>
+                    )}
+                    <div className="inline-flex items-center gap-1.5 mt-1.5">
+                      <span className="text-par-n text-lab-sc">
+                        Current balance · #{data.wallet.walletNumber}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(data.wallet.walletNumber).then(
+                            () => success('Wallet number copied'),
+                            () => undefined
+                          );
+                        }}
+                        className="size-5 inline-flex items-center justify-center text-lab-tr hover:text-lab-pr cursor-pointer"
+                        aria-label="Copy wallet number"
+                        title="Copy wallet number"
+                      >
+                        <Copy className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBalanceHidden((v) => !v)}
+                        className="size-5 inline-flex items-center justify-center text-lab-tr hover:text-lab-pr cursor-pointer"
+                        aria-label={balanceHidden ? 'Show balance' : 'Hide balance'}
+                      >
+                        {balanceHidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Clean NGN / USD view toggle */}
+                  <div className="inline-flex items-center rounded-full border border-bord-pr bg-fill-qt p-0.5 text-cap-s font-semibold">
+                    {(['NGN', 'USD'] as const).map((code) => {
+                      const active = shownCur === code;
+                      return (
+                        <button
+                          key={code}
+                          type="button"
+                          onClick={() => setDisplayCurrency(code === walletCur ? 'wallet' : code)}
+                          className={`px-3 py-1 rounded-full transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-bg-pr text-lab-pr shadow-2xs'
+                              : 'text-lab-sc hover:text-lab-pr'
+                          }`}
+                        >
+                          {code === 'NGN' ? 'NGN ₦' : 'USD $'}
+                        </button>
                       );
-                    }}
-                    className="size-5 inline-flex items-center justify-center text-lab-tr hover:text-lab-pr cursor-pointer"
-                    aria-label="Copy wallet number"
-                    title="Copy wallet number"
-                  >
-                    <Copy className="size-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBalanceHidden((v) => !v)}
-                    className="size-5 inline-flex items-center justify-center text-lab-tr hover:text-lab-pr cursor-pointer"
-                    aria-label={balanceHidden ? 'Show balance' : 'Hide balance'}
-                  >
-                    {balanceHidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
-                  </button>
+                    })}
+                  </div>
                 </div>
-              </div>
-            </div>
 
             <div className="grid grid-cols-3 gap-2">
               <button
@@ -364,6 +416,8 @@ export default function WalletPage() {
               </button>
             </div>
           </div>
+            );
+          })()}
 
           {/* Pending/Recent Cashouts */}
           {data.cashouts.length > 0 && (
@@ -633,6 +687,24 @@ export default function WalletPage() {
                 : undefined
             }
           />
+
+          {Number(amount) > 0 && data && (() => {
+            const activeCurrencies = data.currencies?.length ? data.currencies : bootstrap?.currencies;
+            const walletCur = (data.wallet.currency || bootstrap?.config?.defaultCurrency || 'NGN').toUpperCase();
+            const otherCur = walletCur === 'USD' ? 'NGN' : 'USD';
+            const converted = convertCurrency(Number(amount), walletCur, otherCur, activeCurrencies);
+            const ngnPerUsd = data.ngnPerUsd || getExchangeRatePerUsd('NGN', activeCurrencies);
+            return (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-bord-pr bg-fill-qt/60 px-3 py-2 text-cap-l">
+                <span className="text-lab-sc">
+                  Equivalent ({otherCur}) · 1 USD = {formatCurrency(ngnPerUsd, 'NGN', activeCurrencies, locale)}
+                </span>
+                <span className="font-bold text-lab-pr tabular-nums shrink-0">
+                  ≈ {formatCurrency(converted, otherCur, activeCurrencies, locale)}
+                </span>
+              </div>
+            );
+          })()}
 
           {modalMode === 'deposit' && (
             <div className="space-y-1.5">

@@ -16,7 +16,12 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Select } from '@/components/ui/select';
 import { apiFetch } from '@/lib/api-client';
-import { formatCurrency } from '@/lib/currency';
+import {
+  convertCurrency,
+  CurrencyOption,
+  formatCurrency,
+  getExchangeRatePerUsd,
+} from '@/lib/currency';
 import { useApp } from '@/components/providers/AppContext';
 import { useToast } from '@/components/providers/ToastProvider';
 
@@ -27,6 +32,8 @@ interface WalletPayload {
     balance: number;
     currency: string;
   };
+  currencies?: CurrencyOption[];
+  ngnPerUsd?: number;
   limits: {
     withdrawMin: number;
     withdrawMax: number;
@@ -187,10 +194,25 @@ export default function BusinessWalletPage() {
                 {formatCurrency(
                   data.wallet.balance,
                   data.wallet.currency,
-                  bootstrap?.currencies,
+                  data.currencies || bootstrap?.currencies,
                   locale
                 )}
               </p>
+              {(() => {
+                const activeCurrencies = data.currencies?.length ? data.currencies : bootstrap?.currencies;
+                const walletCur = (data.wallet.currency || 'NGN').toUpperCase();
+                const otherCur = walletCur === 'USD' ? 'NGN' : 'USD';
+                const converted = convertCurrency(data.wallet.balance, walletCur, otherCur, activeCurrencies);
+                const ngnPerUsd = data.ngnPerUsd || getExchangeRatePerUsd('NGN', activeCurrencies);
+                return (
+                  <p className="text-cap-l font-medium text-lab-sc">
+                    ≈ {formatCurrency(converted, otherCur, activeCurrencies, locale)}{' '}
+                    <span className="text-lab-tr">
+                      (1 USD = {formatCurrency(ngnPerUsd, 'NGN', activeCurrencies, locale)})
+                    </span>
+                  </p>
+                );
+              })()}
               <button
                 type="button"
                 onClick={handleCopyWallet}

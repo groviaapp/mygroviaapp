@@ -22,6 +22,7 @@ export interface ICurrencyDocument extends Document {
   name: string;
   symbol: string;
   symbolNative: string;
+  exchangeRate: number;
   status: boolean;
   usageCount: number;
   isDefault: boolean;
@@ -35,6 +36,7 @@ const CurrencySchema = new Schema<ICurrencyDocument>(
     name: { type: String, required: true },
     symbol: { type: String, required: true },
     symbolNative: { type: String, required: true },
+    exchangeRate: { type: Number, default: 1 },
     status: { type: Boolean, default: true },
     usageCount: { type: Number, default: 0 },
     isDefault: { type: Boolean, default: false },

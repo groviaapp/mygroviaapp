@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { Types } from 'mongoose';
 import { connectDB, withMongoTransaction } from '@/lib/db';
 import { Wallet, WalletTransaction, Cashout, IWalletDocument } from '@/models/Finance';
+import { Currency } from '@/models/System';
 import { User } from '@/models/User';
 import {
   CashoutStatus,
@@ -11,6 +12,7 @@ import {
 } from '@/types/enums';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/api-response';
 import { calculateCommission } from '@/lib/utils';
+import { convertCurrency } from '@/lib/currency';
 import { getSettingsGroup } from './settings.service';
 import { writeAuditLog } from '@/lib/audit';
 import { dispatchNotification } from './notification.service';
@@ -160,8 +162,8 @@ export async function lookupWalletRecipient(
   let walletDoc = await Wallet.findOne({ walletNumber: clean }).lean();
   let targetUser = walletDoc
     ? await User.findById(walletDoc.userId)
-        .select('username firstName lastName avatar verified deletedAt')
-        .lean()
+      .select('username firstName lastName avatar verified deletedAt')
+      .lean()
     : null;
 
   if (!targetUser) {
@@ -271,9 +273,10 @@ export async function transferFunds(params: {
     throw new ValidationError('Cannot transfer funds to your own wallet.');
   }
 
-  const [senderUser, receiverUserDoc] = await Promise.all([
+  const [senderUser, receiverUserDoc, currencyDocs] = await Promise.all([
     User.findById(params.senderId).select('username firstName lastName').lean(),
     User.findById(receiverWallet.userId).select('username firstName lastName').lean(),
+    Currency.find({ status: true }).select('alpha3Code exchangeRate').lean(),
   ]);
 
   const senderName =
@@ -304,9 +307,14 @@ export async function transferFunds(params: {
       throw new ValidationError('Insufficient wallet balance.');
     }
 
+    const receiverCreditAmount =
+      senderWallet.currency !== receiverWallet!.currency
+        ? convertCurrency(net, senderWallet.currency, receiverWallet!.currency, currencyDocs)
+        : net;
+
     const updatedReceiverWallet = await Wallet.findOneAndUpdate(
       { _id: receiverWallet!._id },
-      { $inc: { balance: net } },
+      { $inc: { balance: receiverCreditAmount } },
       { new: true, session }
     );
 
@@ -329,7 +337,8 @@ export async function transferFunds(params: {
             receiverId: String(receiverWallet!.userId),
             receiverUsername: receiverUserDoc?.username || null,
             receiverWalletNumber: receiverWallet!.walletNumber,
-            netCredited: net,
+            netCredited: receiverCreditAmount,
+            receiverCurrency: receiverWallet!.currency,
             ...(cleanNote ? { message: cleanNote } : {}),
           },
         },
@@ -342,7 +351,7 @@ export async function transferFunds(params: {
         {
           walletId: receiverWallet!._id,
           userId: receiverWallet!.userId,
-          amount: net,
+          amount: receiverCreditAmount,
           commission: fee,
           currency: receiverWallet!.currency,
           transactionType: TransactionType.TRANSFER,
@@ -356,6 +365,8 @@ export async function transferFunds(params: {
             senderId: params.senderId,
             senderUsername: senderUser?.username || null,
             senderWalletNumber: senderWallet.walletNumber,
+            originalNetAmount: net,
+            originalCurrency: senderWallet.currency,
             ...(cleanNote ? { message: cleanNote } : {}),
           },
         },
@@ -363,7 +374,7 @@ export async function transferFunds(params: {
       { session }
     );
 
-    return { senderWallet, updatedReceiverWallet, outTx };
+    return { senderWallet, updatedReceiverWallet, outTx, receiverCreditAmount };
   });
 
   await Promise.all([
@@ -380,7 +391,7 @@ export async function transferFunds(params: {
       type: 'PAYMENT_RECEIVED',
       category: 'important',
       title: 'Payment Received',
-      message: `has transferred ${net.toFixed(2)} ${receiverWallet.currency} to your wallet.`,
+      message: `has transferred ${result.receiverCreditAmount.toFixed(2)} ${receiverWallet.currency} to your wallet.`,
       actionUrl: '/wallet',
       forceChannels: true,
     }),

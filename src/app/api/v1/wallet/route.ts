@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireAuth } from '@/lib/auth/session';
 import { apiError, apiSuccess } from '@/lib/api-response';
 import { Cashout, WalletTransaction } from '@/models/Finance';
+import { Currency } from '@/models/System';
 import {
   ensureWallet,
   getRecentTransferReceivers,
@@ -12,6 +13,7 @@ import {
 } from '@/services/wallet.service';
 import { getEnabledPaymentProviders, initiateWalletDeposit } from '@/services/payment.service';
 import { getSettingsGroup } from '@/services/settings.service';
+import { getExchangeRatePerUsd } from '@/lib/currency';
 
 export async function GET(req: NextRequest) {
   try {
@@ -22,14 +24,16 @@ export async function GET(req: NextRequest) {
       return apiSuccess({ recipient });
     }
 
-    const [wallet, transactions, cashouts, providers, walletCfg, recentReceivers] = await Promise.all([
-      ensureWallet(user._id),
-      WalletTransaction.find({ userId: user._id }).sort({ createdAt: -1 }).limit(50).lean(),
-      Cashout.find({ userId: user._id }).sort({ createdAt: -1 }).limit(20).lean(),
-      getEnabledPaymentProviders(),
-      getSettingsGroup('wallet'),
-      getRecentTransferReceivers(String(user._id)),
-    ]);
+    const [wallet, transactions, cashouts, providers, walletCfg, recentReceivers, currencyDocs] =
+      await Promise.all([
+        ensureWallet(user._id),
+        WalletTransaction.find({ userId: user._id }).sort({ createdAt: -1 }).limit(50).lean(),
+        Cashout.find({ userId: user._id }).sort({ createdAt: -1 }).limit(20).lean(),
+        getEnabledPaymentProviders(),
+        getSettingsGroup('wallet'),
+        getRecentTransferReceivers(String(user._id)),
+        Currency.find({ status: true }).sort({ order: 1 }).select('alpha3Code name symbol symbolNative exchangeRate isDefault').lean(),
+      ]);
 
     const normalizedCashoutMethods = (walletCfg.cashoutMethods || []).map((m) =>
       typeof m === 'string'
@@ -37,6 +41,15 @@ export async function GET(req: NextRequest) {
         : m
     );
     const enabledProviders = providers.filter((p) => p.enabled);
+    const currencies = currencyDocs.map((c) => ({
+      code: c.alpha3Code,
+      alpha3Code: c.alpha3Code,
+      name: c.name,
+      symbol: c.symbolNative || c.symbol,
+      symbolNative: c.symbolNative,
+      isDefault: Boolean(c.isDefault),
+      exchangeRate: getExchangeRatePerUsd(c.alpha3Code, [c]),
+    }));
 
     return apiSuccess({
       wallet: {
@@ -45,6 +58,8 @@ export async function GET(req: NextRequest) {
         balance: wallet.balance,
         currency: wallet.currency,
       },
+      currencies,
+      ngnPerUsd: getExchangeRatePerUsd('NGN', currencies),
       limits: {
         depositMin: walletCfg.depositMinAmount,
         depositMax: walletCfg.depositMaxAmount,

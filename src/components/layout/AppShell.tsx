@@ -433,20 +433,23 @@ export function AppShell({
           )}
         >
           <div className={cn('w-full flex', fullWidth ? 'max-w-full h-full' : 'max-w-[1260px] xl:max-w-[1300px] justify-center')}>
-            {/* Desktop Sticky Left Sidebar (Centered with Layout) */}
+            {/* Desktop Sticky Left Sidebar (X.com-proportioned 275px nav column) */}
             {!hideDesktopSidebar && (
-              <aside className="hidden md:flex sticky top-0 h-screen z-40 w-[250px] xl:w-[285px] shrink-0 flex-col justify-between border-r border-bord-pr">
-                {/* Logo Header — exact ApplicationSidebar.vue */}
-                <div className="shrink-0 pt-6 px-3 xl:px-4 mb-2">
-                  <Link href="/" className="inline-block">
+              <aside className="hidden md:flex sticky top-0 h-screen z-40 w-[255px] xl:w-[275px] shrink-0 flex-col justify-between border-r border-bord-pr">
+                {/* Logo Header */}
+                <div className="shrink-0 pt-3 px-2.5 xl:px-3 mb-1">
+                  <Link
+                    href="/"
+                    className="inline-flex items-center rounded-full px-3 py-2.5 hover:bg-fill-qt/60 transition-colors"
+                  >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={logoSrc} alt={appName} className="h-7 w-auto object-contain" suppressHydrationWarning />
                   </Link>
                 </div>
 
-                {/* Main Nav Column (Scrollable within bounds) */}
-                <div className="flex-1 min-h-0 overflow-y-auto hidden-scroll px-3 xl:px-4 py-1.5">
-                  <nav className="flex flex-col gap-1 xl:gap-1.5">
+                {/* Main Nav Column (X.com menu proportions: 26px icons, 20px labels, 20px icon-label gap, inline hover pills) */}
+                <div className="flex-1 min-h-0 overflow-y-auto hidden-scroll px-2.5 xl:px-3 py-1">
+                  <nav className="flex flex-col items-start gap-0.5">
                     {navItems.map((item) => {
                       const Icon = item.icon;
                       const isActive = item.matchPrefix
@@ -456,33 +459,33 @@ export function AppShell({
                           : pathname.startsWith(item.href);
 
                       return (
-                        <Link key={item.id} href={item.href} className="block group">
+                        <Link key={item.id} href={item.href} className="block w-full group">
                           <div
                             className={cn(
-                              'flex items-center gap-3 px-3 py-1.5 xl:py-2 -mx-1 rounded-full transition-colors duration-150',
+                              'inline-flex max-w-full items-center gap-5 pl-3 pr-5 py-2.5 rounded-full transition-colors duration-150',
                               isActive
-                                ? 'bg-fill-qt/80 text-lab-pr font-semibold'
-                                : 'text-lab-pr2 hover:bg-fill-qt/50 hover:text-lab-pr font-medium'
+                                ? 'text-lab-pr font-bold group-hover:bg-fill-qt/70'
+                                : 'text-lab-pr2 font-normal group-hover:bg-fill-qt/60 group-hover:text-lab-pr'
                             )}
                           >
-                            <span className="size-[24px] shrink-0 flex items-center justify-center">
+                            <span className="relative size-[26px] shrink-0 flex items-center justify-center">
                               <Icon
                                 className={cn(
-                                  'size-[24px] transition-transform duration-150 group-hover:scale-105',
-                                  isActive ? 'text-lab-pr stroke-[2.25]' : 'text-lab-pr2 stroke-[1.8]'
+                                  'size-[26px] transition-transform duration-150 group-hover:scale-105',
+                                  isActive ? 'text-lab-pr stroke-[2.35]' : 'text-lab-pr2 stroke-[1.85]'
                                 )}
                               />
-                            </span>
-                            <span className="text-[18.5px] xl:text-[19.5px] leading-tight inline-flex items-center gap-2 truncate">
-                              {item.isLoadingAuth ? (
-                                <span className="inline-block h-4 w-20 rounded-md fb-shimmer" aria-hidden="true" />
-                              ) : (
-                                item.label
-                              )}
                               {item.badge !== undefined && item.badge > 0 && (
-                                <span className="inline-flex items-center justify-center min-w-[20px] h-5 rounded-full bg-brand-900 text-white text-[11px] font-bold px-1.5 leading-none shadow-xs">
+                                <span className="absolute -top-1.5 -right-2 inline-flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-brand-900 text-white text-[10.5px] font-bold px-1 leading-none ring-2 ring-bg-pr">
                                   {item.badge > 99 ? '99+' : item.badge}
                                 </span>
+                              )}
+                            </span>
+                            <span className="text-[20px] leading-6 tracking-[-0.01em] truncate">
+                              {item.isLoadingAuth ? (
+                                <span className="inline-block h-4 w-24 rounded-md fb-shimmer" aria-hidden="true" />
+                              ) : (
+                                item.label
                               )}
                             </span>
                           </div>
@@ -490,30 +493,29 @@ export function AppShell({
                       );
                     })}
 
-                    {/* Hairline Divider */}
-                    <div className="my-1 px-2">
-                      <span className="block bg-bord-sc/70 h-px" />
-                    </div>
-
-                    {/* More Dropdown matching commit 21781b3 */}
-                    <div ref={moreRef} className="relative">
+                    {/* More Dropdown */}
+                    <div ref={moreRef} className="relative w-full">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           setMoreMenuOpen((o) => !o);
                         }}
-                        className={cn(
-                          'w-full flex items-center gap-3 px-3 py-1.5 xl:py-2 -mx-1 rounded-full transition-colors duration-150 cursor-pointer group',
-                          moreMenuOpen
-                            ? 'bg-fill-qt/80 text-lab-pr font-semibold'
-                            : 'text-lab-pr2 hover:bg-fill-qt/50 hover:text-lab-pr font-medium'
-                        )}
+                        className="block w-full text-left cursor-pointer group"
                       >
-                        <span className="size-[24px] shrink-0 flex items-center justify-center">
-                          <MoreHorizontal className="size-[24px] transition-transform duration-150 group-hover:scale-105 text-lab-pr2 stroke-[1.8]" />
-                        </span>
-                        <span className="text-[18.5px] xl:text-[19.5px] leading-tight">More</span>
+                        <div
+                          className={cn(
+                            'inline-flex max-w-full items-center gap-5 pl-3 pr-5 py-2.5 rounded-full transition-colors duration-150',
+                            moreMenuOpen
+                              ? 'bg-fill-qt/80 text-lab-pr font-bold'
+                              : 'text-lab-pr2 font-normal group-hover:bg-fill-qt/60 group-hover:text-lab-pr'
+                          )}
+                        >
+                          <span className="size-[26px] shrink-0 flex items-center justify-center">
+                            <MoreHorizontal className="size-[26px] transition-transform duration-150 group-hover:scale-105 text-lab-pr2 stroke-[1.85]" />
+                          </span>
+                          <span className="text-[20px] leading-6 tracking-[-0.01em]">More</span>
+                        </div>
                       </button>
 
                       {moreMenuOpen && (
@@ -843,25 +845,25 @@ export function AppShell({
                   </nav>
                 </div>
 
-                {/* Exact ApplicationFooter & Fixed Bottom-Left User Profile Pill */}
-                <div className="shrink-0 mt-auto px-3 xl:px-5 pb-4 pt-2 border-t border-bord-tr/60 bg-bg-pr">
+                {/* Fixed Bottom-Left User Profile Pill (X.com proportions) */}
+                <div className="shrink-0 mt-auto px-2.5 xl:px-3 pb-3 pt-2 border-t border-bord-tr/60 bg-bg-pr">
                   {user && (
-                    <div className="mb-2.5">
+                    <div className="mb-2">
                       <button
                         type="button"
                         onClick={() => setSwitcherOpen(true)}
-                        className="w-full flex items-center gap-2.5 p-1.5 -ml-1 rounded-full hover:bg-fill-qt transition-colors cursor-pointer group text-left"
+                        className="w-full flex items-center gap-3 p-2.5 rounded-full hover:bg-fill-qt transition-colors cursor-pointer group text-left"
                         title={`Signed in as @${user.username} · Click to switch account`}
                         aria-label="Account options"
                       >
-                        <Avatar src={user.avatar} alt={user.username} size="sm" className="shrink-0 ring-1 ring-bord-pr" />
+                        <Avatar src={user.avatar} alt={user.username} size="md" className="!size-10 shrink-0 ring-1 ring-bord-pr" />
                         <div className="flex-1 min-w-0">
-                          <p className="text-par-s font-semibold text-lab-pr truncate leading-snug">
+                          <p className="text-[15px] font-bold text-lab-pr truncate leading-5">
                             {[user.firstName, user.lastName].filter(Boolean).join(' ') || user.username}
                           </p>
-                          <p className="text-cap-s text-lab-sc truncate leading-tight">@{user.username}</p>
+                          <p className="text-[14px] text-lab-sc truncate leading-4">@{user.username}</p>
                         </div>
-                        <MoreHorizontal className="size-4 text-lab-tr group-hover:text-lab-pr shrink-0 mr-1" />
+                        <MoreHorizontal className="size-4.5 text-lab-tr group-hover:text-lab-pr shrink-0 mr-0.5" />
                       </button>
                     </div>
                   )}

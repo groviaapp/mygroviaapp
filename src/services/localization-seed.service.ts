@@ -1,15 +1,16 @@
 import { connectDB } from '@/lib/db';
 import { Currency, Locale, StaticPage } from '@/models/System';
 import { getSettingsGroup } from '@/services/settings.service';
+import { DEFAULT_EXCHANGE_RATES_PER_USD } from '@/lib/currency';
 
 const DEFAULT_CURRENCIES = [
-  { alpha3Code: 'NGN', name: 'Nigerian Naira', symbol: '₦', symbolNative: '₦', order: 1 },
-  { alpha3Code: 'USD', name: 'US Dollar', symbol: '$', symbolNative: '$', order: 2 },
-  { alpha3Code: 'EUR', name: 'Euro', symbol: '€', symbolNative: '€', order: 3 },
-  { alpha3Code: 'GBP', name: 'British Pound', symbol: '£', symbolNative: '£', order: 4 },
-  { alpha3Code: 'GHS', name: 'Ghanaian Cedi', symbol: 'GHS', symbolNative: '₵', order: 5 },
-  { alpha3Code: 'KES', name: 'Kenyan Shilling', symbol: 'KES', symbolNative: 'KSh', order: 6 },
-  { alpha3Code: 'ZAR', name: 'South African Rand', symbol: 'ZAR', symbolNative: 'R', order: 7 },
+  { alpha3Code: 'NGN', name: 'Nigerian Naira', symbol: '₦', symbolNative: '₦', exchangeRate: 1550, order: 1 },
+  { alpha3Code: 'USD', name: 'US Dollar', symbol: '$', symbolNative: '$', exchangeRate: 1, order: 2 },
+  { alpha3Code: 'EUR', name: 'Euro', symbol: '€', symbolNative: '€', exchangeRate: 0.92, order: 3 },
+  { alpha3Code: 'GBP', name: 'British Pound', symbol: '£', symbolNative: '£', exchangeRate: 0.79, order: 4 },
+  { alpha3Code: 'GHS', name: 'Ghanaian Cedi', symbol: 'GHS', symbolNative: '₵', exchangeRate: 15.5, order: 5 },
+  { alpha3Code: 'KES', name: 'Kenyan Shilling', symbol: 'KES', symbolNative: 'KSh', exchangeRate: 129, order: 6 },
+  { alpha3Code: 'ZAR', name: 'South African Rand', symbol: 'ZAR', symbolNative: 'R', exchangeRate: 18.5, order: 7 },
 ];
 
 const DEFAULT_LOCALES = [
@@ -53,6 +54,33 @@ export async function ensureDefaultCurrenciesAndLocales(force = false): Promise<
     const hasDef = await Currency.exists({ isDefault: true });
     if (!hasDef) {
       await Currency.updateOne({ alpha3Code: 'NGN' }, { $set: { isDefault: true, status: true } });
+    }
+  } else {
+    // Backfill realistic USD-anchored exchange rates on legacy currency rows that lack one
+    const missingRates = await Currency.find({
+      $or: [
+        { exchangeRate: { $exists: false } },
+        { exchangeRate: null },
+        { exchangeRate: { $lte: 0 } },
+        { alpha3Code: 'NGN', exchangeRate: 1 },
+      ],
+    }).lean();
+    if (missingRates.length > 0) {
+      await Currency.bulkWrite(
+        missingRates.map((cur) => {
+          const code = String(cur.alpha3Code || '').toUpperCase();
+          return {
+            updateOne: {
+              filter: { _id: cur._id },
+              update: {
+                $set: {
+                  exchangeRate: DEFAULT_EXCHANGE_RATES_PER_USD[code] ?? 1,
+                },
+              },
+            },
+          };
+        })
+      );
     }
   }
 

@@ -20,6 +20,7 @@ import {
   ensureDefaultStaticPages,
 } from '@/services/localization-seed.service';
 import { getAiCapabilities } from '@/services/ai.service';
+import { convertCurrency, getExchangeRatePerUsd } from '@/lib/currency';
 import {
   AdApproval,
   AdStatus,
@@ -1619,6 +1620,13 @@ export async function POST(req: NextRequest) {
       if (existing?.isDefault && !nextStatus) {
         throw new ValidationError('Default currency cannot be disabled.');
       }
+      const rawRate = Number(payload.exchangeRate);
+      const nextRate =
+        code === 'USD'
+          ? 1
+          : Number.isFinite(rawRate) && rawRate > 0
+            ? rawRate
+            : getExchangeRatePerUsd(code, existing ? [existing] : undefined);
       await Currency.updateOne(
         { alpha3Code: code },
         {
@@ -1627,6 +1635,7 @@ export async function POST(req: NextRequest) {
             name: String(payload.name || code).trim(),
             symbol: String(payload.symbol || code).trim(),
             symbolNative: String(payload.symbolNative || payload.symbol || code).trim(),
+            exchangeRate: nextRate,
             order: Number(payload.order ?? existing?.order ?? 1),
             status: existing?.isDefault ? true : nextStatus,
           },
@@ -1636,14 +1645,56 @@ export async function POST(req: NextRequest) {
     } else if (action === 'currency.set_default' && targetId) {
       const targetCur = await Currency.findById(targetId);
       if (targetCur) {
+        const [prevAppCfg, prevWalletCfg, allCurrencies] = await Promise.all([
+          getSettingsGroup('app'),
+          getSettingsGroup('wallet'),
+          Currency.find({}).select('alpha3Code exchangeRate').lean(),
+        ]);
+        const prevCode = (prevAppCfg.defaultCurrency || 'NGN').toUpperCase();
+        const nextCode = targetCur.alpha3Code.toUpperCase();
+
         await Currency.updateMany({}, { $set: { isDefault: false } });
         targetCur.isDefault = true;
         targetCur.status = true;
         await targetCur.save();
-        await Promise.all([
-          updateSettingsGroup('app', { defaultCurrency: targetCur.alpha3Code }),
-          Wallet.updateMany({}, { $set: { currency: targetCur.alpha3Code } }),
-        ]);
+
+        // Convert every wallet balance accurately from its stored currency to the new default currency
+        const walletsToConvert = await Wallet.find({ currency: { $ne: nextCode } })
+          .select('_id balance currency')
+          .lean();
+        if (walletsToConvert.length > 0) {
+          await Wallet.bulkWrite(
+            walletsToConvert.map((w) => ({
+              updateOne: {
+                filter: { _id: w._id },
+                update: {
+                  $set: {
+                    currency: nextCode,
+                    balance: convertCurrency(w.balance, w.currency || prevCode, nextCode, allCurrencies),
+                  },
+                },
+              },
+            }))
+          );
+        }
+
+        const settingUpdates: Promise<unknown>[] = [
+          updateSettingsGroup('app', { defaultCurrency: nextCode }),
+        ];
+        if (prevCode !== nextCode) {
+          settingUpdates.push(
+            updateSettingsGroup('wallet', {
+              defaultBalance: convertCurrency(prevWalletCfg.defaultBalance, prevCode, nextCode, allCurrencies),
+              depositMinAmount: convertCurrency(prevWalletCfg.depositMinAmount, prevCode, nextCode, allCurrencies),
+              depositMaxAmount: convertCurrency(prevWalletCfg.depositMaxAmount, prevCode, nextCode, allCurrencies),
+              transferMinAmount: convertCurrency(prevWalletCfg.transferMinAmount, prevCode, nextCode, allCurrencies),
+              transferMaxAmount: convertCurrency(prevWalletCfg.transferMaxAmount, prevCode, nextCode, allCurrencies),
+              withdrawMinAmount: convertCurrency(prevWalletCfg.withdrawMinAmount, prevCode, nextCode, allCurrencies),
+              withdrawMaxAmount: convertCurrency(prevWalletCfg.withdrawMaxAmount, prevCode, nextCode, allCurrencies),
+            })
+          );
+        }
+        await Promise.all(settingUpdates);
         revalidatePath('/', 'layout');
       }
     } else if (action === 'currency.delete' && targetId) {
@@ -1812,9 +1863,27 @@ export async function POST(req: NextRequest) {
       if (group === 'app') {
         if (typeof values.defaultCurrency === 'string' && values.defaultCurrency.trim()) {
           const code = values.defaultCurrency.trim().toUpperCase();
+          const allCurrencies = await Currency.find({}).select('alpha3Code exchangeRate').lean();
           await Currency.updateMany({}, { $set: { isDefault: false } });
           await Currency.updateOne({ alpha3Code: code }, { $set: { isDefault: true, status: true } });
-          await Wallet.updateMany({}, { $set: { currency: code } });
+          const walletsToConvert = await Wallet.find({ currency: { $ne: code } })
+            .select('_id balance currency')
+            .lean();
+          if (walletsToConvert.length > 0) {
+            await Wallet.bulkWrite(
+              walletsToConvert.map((w) => ({
+                updateOne: {
+                  filter: { _id: w._id },
+                  update: {
+                    $set: {
+                      currency: code,
+                      balance: convertCurrency(w.balance, w.currency || 'NGN', code, allCurrencies),
+                    },
+                  },
+                },
+              }))
+            );
+          }
         }
         if (typeof values.locale === 'string' && values.locale.trim()) {
           const code = values.locale.trim().toLowerCase();
