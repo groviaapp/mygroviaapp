@@ -3,7 +3,21 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Calendar, Film, Flag, Images, Search, Tv, Users, UsersRound } from 'lucide-react';
+import {
+  ArrowLeft,
+  BookOpen,
+  Calendar,
+  Film,
+  Flag,
+  GraduationCap,
+  Images,
+  LifeBuoy,
+  MessageSquare,
+  Search,
+  Tv,
+  Users,
+  UsersRound,
+} from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { FeedList } from '@/components/feed/FeedList';
 import { FeedAdCard } from '@/components/ads/FeedAdCard';
@@ -169,6 +183,42 @@ function ExploreContent() {
             >
               <Images className="h-3.5 w-3.5 text-lab-sc" />
               <span>Albums</span>
+            </Link>
+          )}
+          {features?.blogs !== false && (
+            <Link
+              href="/blogs"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-lab-sc" />
+              <span>Blogs</span>
+            </Link>
+          )}
+          {features?.forums !== false && (
+            <Link
+              href="/forums"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
+            >
+              <MessageSquare className="h-3.5 w-3.5 text-lab-sc" />
+              <span>Forums</span>
+            </Link>
+          )}
+          {features?.courses !== false && (
+            <Link
+              href="/courses"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
+            >
+              <GraduationCap className="h-3.5 w-3.5 text-lab-sc" />
+              <span>Courses</span>
+            </Link>
+          )}
+          {features?.support !== false && (
+            <Link
+              href="/support"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
+            >
+              <LifeBuoy className="h-3.5 w-3.5 text-lab-sc" />
+              <span>Support</span>
             </Link>
           )}
         </div>

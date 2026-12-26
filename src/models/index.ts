@@ -13,3 +13,4 @@ export * from './Moderation';
 export * from './System';
 export * from './Community';
 export * from './RichMedia';
+export * from './Knowledge';

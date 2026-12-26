@@ -33,6 +33,10 @@ export interface AppSettingsMap {
     reels: boolean;
     watch: boolean;
     albums: boolean;
+    blogs: boolean;
+    forums: boolean;
+    courses: boolean;
+    support: boolean;
   };
   auth: {
     captchaEnabled: boolean;
@@ -169,6 +173,10 @@ export const DEFAULT_SETTINGS: AppSettingsMap = {
     reels: true,
     watch: true,
     albums: true,
+    blogs: true,
+    forums: true,
+    courses: true,
+    support: true,
   },
   auth: {
     captchaEnabled: false,

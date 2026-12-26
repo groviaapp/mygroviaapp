@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   Bell,
   Bookmark,
+  BookOpen,
   Briefcase,
   Building2,
   Calendar,
@@ -17,13 +18,16 @@ import {
   Film,
   Flag,
   Gamepad2,
+  GraduationCap,
   Hash,
   Home,
   Images,
   Keyboard,
+  LifeBuoy,
   LogIn,
   LogOut,
   MessageCircle,
+  MessageSquare,
   Moon,
   MoreHorizontal,
   PlusSquare,
@@ -556,6 +560,42 @@ export function AppShell({
                                 <span>Albums</span>
                               </Link>
                             )}
+                            {features?.blogs !== false && (
+                              <Link
+                                href="/blogs"
+                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <BookOpen className="size-4.5 text-lab-sc shrink-0" />
+                                <span>Blogs</span>
+                              </Link>
+                            )}
+                            {features?.forums !== false && (
+                              <Link
+                                href="/forums"
+                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <MessageSquare className="size-4.5 text-lab-sc shrink-0" />
+                                <span>Forums</span>
+                              </Link>
+                            )}
+                            {features?.courses !== false && (
+                              <Link
+                                href="/courses"
+                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <GraduationCap className="size-4.5 text-lab-sc shrink-0" />
+                                <span>Courses</span>
+                              </Link>
+                            )}
+                            {features?.support !== false && (
+                              <Link
+                                href="/support"
+                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <LifeBuoy className="size-4.5 text-lab-sc shrink-0" />
+                                <span>Support</span>
+                              </Link>
+                            )}
                           </div>
 
                           <div className="py-1">
@@ -914,6 +954,46 @@ export function AppShell({
                 onClick={() => {
                   setMobileHeaderMenuOpen(false);
                   router.push('/albums');
+                }}
+              />
+            )}
+            {features?.blogs !== false && (
+              <ActionSheetItem
+                label="Blogs"
+                icon={BookOpen}
+                onClick={() => {
+                  setMobileHeaderMenuOpen(false);
+                  router.push('/blogs');
+                }}
+              />
+            )}
+            {features?.forums !== false && (
+              <ActionSheetItem
+                label="Forums"
+                icon={MessageSquare}
+                onClick={() => {
+                  setMobileHeaderMenuOpen(false);
+                  router.push('/forums');
+                }}
+              />
+            )}
+            {features?.courses !== false && (
+              <ActionSheetItem
+                label="Courses"
+                icon={GraduationCap}
+                onClick={() => {
+                  setMobileHeaderMenuOpen(false);
+                  router.push('/courses');
+                }}
+              />
+            )}
+            {features?.support !== false && (
+              <ActionSheetItem
+                label="Help & Support"
+                icon={LifeBuoy}
+                onClick={() => {
+                  setMobileHeaderMenuOpen(false);
+                  router.push('/support');
                 }}
               />
             )}

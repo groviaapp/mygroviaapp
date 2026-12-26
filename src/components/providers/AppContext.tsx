@@ -98,6 +98,10 @@ export interface BootstrapConfig {
     reels?: boolean;
     watch?: boolean;
     albums?: boolean;
+    blogs?: boolean;
+    forums?: boolean;
+    courses?: boolean;
+    support?: boolean;
   };
   logos: {
     light: string;
