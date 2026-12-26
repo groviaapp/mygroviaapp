@@ -10,13 +10,13 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
 import { recordRouteVisit } from '@/lib/navigation-history';
-import { io, Socket } from 'socket.io-client';
+import type { Socket } from 'socket.io-client';
 import { onIdTokenChanged, signOut } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { getToken, onMessage } from 'firebase/messaging';
-import { apiFetch } from '@/lib/api-client';
+import { apiFetch, clearApiGetCache } from '@/lib/api-client';
 import {
   getFirebaseClientAuth,
   getFirebaseClientFirestore,
@@ -28,8 +28,15 @@ import { getDictionary, isRtlLocale } from '@/lib/i18n';
 import { publicEnv } from '@/lib/env';
 import { useToast } from './ToastProvider';
 import { NetworkStatusBar } from '@/components/layout/NetworkStatusBar';
-import { PwaInstallPrompt } from '@/components/pwa/PwaInstallPrompt';
-import { IncomingCallOverlay } from '@/components/messenger/IncomingCallOverlay';
+
+const PwaInstallPrompt = dynamic(
+  () => import('@/components/pwa/PwaInstallPrompt').then((m) => m.PwaInstallPrompt),
+  { ssr: false }
+);
+const IncomingCallOverlay = dynamic(
+  () => import('@/components/messenger/IncomingCallOverlay').then((m) => m.IncomingCallOverlay),
+  { ssr: false }
+);
 
 export interface BootstrapUser {
   id: string;
@@ -376,6 +383,7 @@ export function AppProvider({
   const bootstrapUserRef = useRef<BootstrapUser | null>(
     initialBootstrap?.user ?? cachedBoot?.data?.user ?? null
   );
+  const lastBootstrapSyncRef = useRef<number>(cachedBoot?.ts ?? 0);
   const isLoggingOutRef = useRef(false);
 
   const applyThemeClass = useCallback((mode: 'light' | 'dark') => {
@@ -440,6 +448,7 @@ export function AppProvider({
       setLocaleState(nextLocale);
       applyLocaleAttrs(nextLocale, data.locales);
       writeCachedBootstrap(data);
+      lastBootstrapSyncRef.current = Date.now();
     } catch {
       // Fallback to default state if API unreachable
     } finally {
@@ -666,6 +675,9 @@ export function AppProvider({
 
       if (!active) return;
 
+      const { io } = await import('socket.io-client');
+      if (!active) return;
+
       client = io(rtUrl, {
         transports: ['websocket', 'polling'],
         withCredentials: true,
@@ -779,11 +791,11 @@ export function AppProvider({
   useEffect(() => {
     if (!bootstrap?.user?.id || publicEnv.realtimeUrl) return;
     const syncIfVisible = () => {
-      if (document.visibilityState === 'visible') {
-        void refreshBootstrap();
-      }
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - lastBootstrapSyncRef.current < 25_000) return;
+      void refreshBootstrap();
     };
-    const interval = setInterval(syncIfVisible, 30000);
+    const interval = setInterval(syncIfVisible, 45000);
     document.addEventListener('visibilitychange', syncIfVisible);
     return () => {
       clearInterval(interval);
@@ -904,6 +916,7 @@ export function AppProvider({
       const swReg = await navigator.serviceWorker.register(
         `/firebase-messaging-sw.js?${swParams.toString()}`
       );
+      const { getToken } = await import('firebase/messaging');
       const token = await getToken(messaging, {
         vapidKey: publicEnv.firebase.vapidKey,
         serviceWorkerRegistration: swReg,
@@ -930,20 +943,20 @@ export function AppProvider({
 
     if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
       void registerFcmDeviceToken(false);
+      getFirebaseClientMessaging()
+        .then(async (messaging) => {
+          if (!messaging) return;
+          const { onMessage } = await import('firebase/messaging');
+          unsub = onMessage(messaging, (payload) => {
+            dispatchRealtimePayload(
+              (payload.data || {}) as Record<string, unknown>,
+              payload.notification?.title,
+              payload.notification?.body
+            );
+          });
+        })
+        .catch(() => undefined);
     }
-
-    getFirebaseClientMessaging()
-      .then((messaging) => {
-        if (!messaging) return;
-        unsub = onMessage(messaging, (payload) => {
-          dispatchRealtimePayload(
-            (payload.data || {}) as Record<string, unknown>,
-            payload.notification?.title,
-            payload.notification?.body
-          );
-        });
-      })
-      .catch(() => undefined);
 
     const onSwMessage = (ev: MessageEvent) => {
       if (
@@ -1087,6 +1100,7 @@ export function AppProvider({
     }
     bootstrapUserRef.current = null;
     clearBootstrapCache();
+    clearApiGetCache();
     socket?.disconnect();
     setBootstrap((prev) => (prev ? { ...prev, user: null } : null));
     isLoggingOutRef.current = false;

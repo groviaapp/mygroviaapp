@@ -92,9 +92,13 @@ export default function ForumsDirectoryPage() {
   }, [tab, category, query]);
 
   useEffect(() => {
-    const timer = setTimeout(() => void loadThreads(), 150);
+    if (!query.trim()) {
+      void loadThreads();
+      return;
+    }
+    const timer = setTimeout(() => void loadThreads(), 180);
     return () => clearTimeout(timer);
-  }, [loadThreads]);
+  }, [loadThreads, query]);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();

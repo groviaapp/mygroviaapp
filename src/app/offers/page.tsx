@@ -72,9 +72,13 @@ export default function OffersDirectoryPage() {
   }, [tab, query]);
 
   useEffect(() => {
-    const timer = setTimeout(() => void loadOffers(), 150);
+    if (!query.trim()) {
+      void loadOffers();
+      return;
+    }
+    const timer = setTimeout(() => void loadOffers(), 180);
     return () => clearTimeout(timer);
-  }, [loadOffers]);
+  }, [loadOffers, query]);
 
   async function handleClaim(offer: OfferItem) {
     if (!user) {

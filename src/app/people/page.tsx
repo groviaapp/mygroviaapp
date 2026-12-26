@@ -59,11 +59,15 @@ export default function PeopleDiscoveryPage() {
   }, [filter, query, error]);
 
   useEffect(() => {
+    if (!query.trim()) {
+      void loadPeople();
+      return;
+    }
     const timer = setTimeout(() => {
       void loadPeople();
-    }, 150);
+    }, 180);
     return () => clearTimeout(timer);
-  }, [loadPeople]);
+  }, [loadPeople, query]);
 
   async function handleToggleFollow(person: PersonCard) {
     if (!user) {

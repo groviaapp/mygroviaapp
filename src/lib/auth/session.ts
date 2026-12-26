@@ -13,6 +13,92 @@ export const SESSION_COOKIE_NAME = '__session';
 export const ACTIVE_ACCOUNT_COOKIE_NAME = 'cp_active_account';
 export const PREVIOUS_ACCOUNT_COOKIE_NAME = 'cp_prev_account';
 
+// Lightweight in-memory caches to eliminate redundant MongoDB & Firebase RSA checks on every request
+const IP_BLACKLIST_CACHE_TTL_MS = 60_000;
+let ipBlacklistCache: { ips: Set<string>; expiresAt: number } | null = null;
+let ipBlacklistInflight: Promise<Set<string>> | null = null;
+
+interface VerifiedTokenEntry {
+  uid: string;
+  authMethod: 'session' | 'bearer';
+  expiresAt: number;
+}
+const TOKEN_CACHE_TTL_MS = 60_000;
+const TOKEN_CACHE_MAX = 500;
+const verifiedTokenCache = new Map<string, VerifiedTokenEntry>();
+
+async function getActiveBlacklistedIps(): Promise<Set<string>> {
+  const now = Date.now();
+  if (ipBlacklistCache && ipBlacklistCache.expiresAt > now) {
+    return ipBlacklistCache.ips;
+  }
+  if (!ipBlacklistInflight) {
+    ipBlacklistInflight = (async () => {
+      try {
+        await connectDB();
+        const rows = await Blacklist.find({
+          type: BlacklistType.IP,
+          $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
+        })
+          .select('blacklistable')
+          .lean();
+        const ips = new Set(rows.map((r) => String(r.blacklistable)));
+        ipBlacklistCache = { ips, expiresAt: Date.now() + IP_BLACKLIST_CACHE_TTL_MS };
+        return ips;
+      } finally {
+        ipBlacklistInflight = null;
+      }
+    })();
+  }
+  return ipBlacklistInflight;
+}
+
+async function verifyFirebaseTokenCached(
+  rawToken: string
+): Promise<{ uid: string; authMethod: 'session' | 'bearer' } | null> {
+  const hash = crypto.createHash('sha256').update(rawToken).digest('hex');
+  const now = Date.now();
+  const cached = verifiedTokenCache.get(hash);
+  if (cached && cached.expiresAt > now) {
+    return { uid: cached.uid, authMethod: cached.authMethod };
+  }
+
+  const auth = getFirebaseAuth();
+  let uid: string | null = null;
+  let authMethod: 'session' | 'bearer' = 'session';
+  let tokenExpMs = now + TOKEN_CACHE_TTL_MS;
+
+  try {
+    const decoded = await auth.verifySessionCookie(rawToken);
+    uid = decoded.uid;
+    authMethod = 'session';
+    if (decoded.exp) tokenExpMs = decoded.exp * 1000;
+  } catch {
+    try {
+      const decoded = await auth.verifyIdToken(rawToken);
+      uid = decoded.uid;
+      authMethod = 'bearer';
+      if (decoded.exp) tokenExpMs = decoded.exp * 1000;
+    } catch {
+      return null;
+    }
+  }
+
+  if (uid) {
+    if (verifiedTokenCache.size >= TOKEN_CACHE_MAX) {
+      const firstKey = verifiedTokenCache.keys().next().value;
+      if (firstKey) verifiedTokenCache.delete(firstKey);
+    }
+    verifiedTokenCache.set(hash, {
+      uid,
+      authMethod,
+      expiresAt: Math.min(tokenExpMs, now + TOKEN_CACHE_TTL_MS),
+    });
+    return { uid, authMethod };
+  }
+  return null;
+}
+
 export interface AuthContext {
   user: IUserDocument;
   firebaseUid: string;
@@ -34,14 +120,8 @@ export async function getClientIp(req?: NextRequest): Promise<string> {
 
 export async function assertIpNotBlacklisted(ip: string): Promise<void> {
   if (!ip || ip === '0.0.0.0') return;
-  await connectDB();
-  const banned = await Blacklist.findOne({
-    type: BlacklistType.IP,
-    blacklistable: ip,
-    $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
-  }).lean();
-
-  if (banned) {
+  const bannedIps = await getActiveBlacklistedIps();
+  if (bannedIps.has(ip)) {
     throw new ForbiddenError('Access denied from this IP address.');
   }
 }
@@ -126,27 +206,18 @@ export async function requireAuth(
     };
   }
 
-  // 2. Firebase Bearer Token or __session Cookie
+  // 2. Firebase Bearer Token or __session Cookie (with short-lived verified token cache)
   let firebaseUid: string | null = null;
   let authMethod: 'session' | 'bearer' = 'session';
-  const auth = getFirebaseAuth();
 
   // Try Bearer token if present (can be a 14-day session token OR an ID token)
   if (authHeader && authHeader.startsWith('Bearer ')) {
     const rawToken = authHeader.slice(7).trim();
     if (rawToken) {
-      try {
-        const decoded = await auth.verifySessionCookie(rawToken);
-        firebaseUid = decoded.uid;
-        authMethod = 'session';
-      } catch {
-        try {
-          const decoded = await auth.verifyIdToken(rawToken);
-          firebaseUid = decoded.uid;
-          authMethod = 'bearer';
-        } catch {
-          // Bearer token invalid or expired; fall through to cookieStore
-        }
+      const verified = await verifyFirebaseTokenCached(rawToken);
+      if (verified) {
+        firebaseUid = verified.uid;
+        authMethod = verified.authMethod;
       }
     }
   }
@@ -156,18 +227,10 @@ export async function requireAuth(
     const cookieStore = req ? req.cookies : await cookies();
     const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
     if (sessionCookie) {
-      try {
-        const decoded = await auth.verifySessionCookie(sessionCookie);
-        firebaseUid = decoded.uid;
-        authMethod = 'session';
-      } catch {
-        try {
-          const decoded = await auth.verifyIdToken(sessionCookie);
-          firebaseUid = decoded.uid;
-          authMethod = 'bearer';
-        } catch {
-          // Cookie invalid or expired
-        }
+      const verified = await verifyFirebaseTokenCached(sessionCookie);
+      if (verified) {
+        firebaseUid = verified.uid;
+        authMethod = verified.authMethod;
       }
     }
   }
@@ -202,13 +265,13 @@ export async function requireAuth(
   enforceUserStatus(user, options.allowOnboarding);
   enforceRoles(user, options.requiredRoles);
 
-  // Update lastActive throttling (at most once per minute)
+  // Update lastActive non-blocking (throttled to once per minute so writes never stall reads)
   const now = new Date();
   if (!user.lastActive || now.getTime() - user.lastActive.getTime() > 60_000) {
-    await User.updateOne(
+    void User.updateOne(
       { _id: user._id },
       { $set: { lastActive: now, ipAddress: ip } }
-    );
+    ).catch(() => undefined);
   }
 
   return { user, firebaseUid: firebaseUid ?? '', authMethod };

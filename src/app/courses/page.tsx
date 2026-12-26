@@ -105,9 +105,13 @@ export default function CoursesDirectoryPage() {
   }, [tab, category, query]);
 
   useEffect(() => {
-    const timer = setTimeout(() => void loadCourses(), 150);
+    if (!query.trim()) {
+      void loadCourses();
+      return;
+    }
+    const timer = setTimeout(() => void loadCourses(), 180);
     return () => clearTimeout(timer);
-  }, [loadCourses]);
+  }, [loadCourses, query]);
 
   async function handleUploadCover(file: File) {
     setUploadingCover(true);

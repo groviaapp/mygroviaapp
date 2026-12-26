@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { ToastProvider } from '@/components/providers/ToastProvider';
 import { AppProvider } from '@/components/providers/AppContext';
+import { NavigationProgressBar } from '@/components/layout/NavigationProgressBar';
 import { publicEnv } from '@/lib/env';
 
 export const metadata: Metadata = {
@@ -65,6 +66,7 @@ export default function RootLayout({
         <link rel="dns-prefetch" href="https://media0.giphy.com" />
       </head>
       <body className="min-h-screen bg-bg-pr text-lab-pr antialiased font-sans overflow-x-clip">
+        <NavigationProgressBar />
         <ToastProvider>
           <AppProvider>{children}</AppProvider>
         </ToastProvider>

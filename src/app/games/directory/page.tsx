@@ -63,9 +63,13 @@ export default function GamesDirectoryPage() {
   }, [query]);
 
   useEffect(() => {
-    const timer = setTimeout(() => void loadGames(), 150);
+    if (!query.trim()) {
+      void loadGames();
+      return;
+    }
+    const timer = setTimeout(() => void loadGames(), 180);
     return () => clearTimeout(timer);
-  }, [loadGames]);
+  }, [loadGames, query]);
 
   async function handleLaunchGame(game: GameItem) {
     apiFetch('/games/directory', {

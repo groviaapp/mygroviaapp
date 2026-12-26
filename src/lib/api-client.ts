@@ -25,11 +25,111 @@ export interface ApiResponse<T> {
   error?: ApiErrorDetail;
 }
 
-export async function apiFetch<T>(
+const GET_CACHE_TTL_MS = 20_000;
+const GET_CACHE_MAX_ENTRIES = 120;
+
+interface CachedGetEntry {
+  data: unknown;
+  meta?: Record<string, unknown>;
+  expiresAt: number;
+}
+
+const apiGetCache = new Map<string, CachedGetEntry>();
+const inflightGetMap = new Map<string, Promise<{ data: unknown; meta?: Record<string, unknown> }>>();
+
+function isCacheableGetUrl(url: string): boolean {
+  if (
+    url.includes('/auth/') ||
+    url.includes('/bootstrap') ||
+    url.includes('/calls/') ||
+    url.includes('/call') ||
+    url.includes('/chats') ||
+    url.includes('/notifications') ||
+    url.includes('/comments') ||
+    url.includes('/live-streams/') ||
+    url.includes('after=') ||
+    url.includes('peerId=')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function getResourcePrefix(url: string): string {
+  const pathOnly = url.split('?')[0];
+  const segments = pathOnly.split('/').filter(Boolean);
+  // e.g. /api/v1/groups/slug -> /api/v1/groups
+  if (segments.length >= 3 && segments[0] === 'api' && segments[1] === 'v1') {
+    return `/api/v1/${segments[2]}`;
+  }
+  return pathOnly;
+}
+
+export function clearApiGetCache(prefix?: string): void {
+  if (!prefix) {
+    apiGetCache.clear();
+    return;
+  }
+  const normalized = prefix.startsWith('/api') ? prefix : `/api/v1${prefix}`;
+  for (const key of Array.from(apiGetCache.keys())) {
+    if (key.startsWith(normalized)) {
+      apiGetCache.delete(key);
+    }
+  }
+}
+
+function invalidateCacheForMutation(url: string): void {
+  const prefix = getResourcePrefix(url);
+  clearApiGetCache(prefix);
+  // Cross-resource invalidations for common user actions
+  if (prefix === '/api/v1/relations') {
+    clearApiGetCache('/api/v1/people');
+    clearApiGetCache('/api/v1/users');
+    clearApiGetCache('/api/v1/posts');
+  } else if (prefix === '/api/v1/wallet' || prefix === '/api/v1/pro') {
+    clearApiGetCache('/api/v1/wallet');
+    clearApiGetCache('/api/v1/pro');
+  } else if (prefix === '/api/v1/auth') {
+    clearApiGetCache();
+  }
+}
+
+function storeGetCache(url: string, value: { data: unknown; meta?: Record<string, unknown> }): void {
+  if (apiGetCache.size >= GET_CACHE_MAX_ENTRIES) {
+    const firstKey = apiGetCache.keys().next().value;
+    if (firstKey) apiGetCache.delete(firstKey);
+  }
+  apiGetCache.set(url, {
+    data: value.data,
+    meta: value.meta,
+    expiresAt: Date.now() + GET_CACHE_TTL_MS,
+  });
+}
+
+async function executeApiRequest<T>(
   path: string,
   options: RequestInit & { json?: unknown } = {}
-): Promise<T> {
+): Promise<{ data: T; meta?: Record<string, unknown> }> {
   const { json, headers, ...rest } = options;
+  const method = (rest.method || 'GET').toUpperCase();
+  const fullUrl = path.startsWith('/api') ? path : `/api/v1${path}`;
+  const isGet = method === 'GET' && json === undefined && !rest.body;
+  const canCache = isGet && rest.cache !== 'no-store' && isCacheableGetUrl(fullUrl);
+
+  if (canCache) {
+    const cached = apiGetCache.get(fullUrl);
+    if (cached && cached.expiresAt > Date.now()) {
+      return { data: cached.data as T, meta: cached.meta };
+    }
+  }
+
+  if (isGet) {
+    const inflight = inflightGetMap.get(fullUrl);
+    if (inflight) {
+      return (await inflight) as { data: T; meta?: Record<string, unknown> };
+    }
+  }
+
   const reqHeaders = new Headers(headers);
   if (json !== undefined && !reqHeaders.has('Content-Type')) {
     reqHeaders.set('Content-Type', 'application/json');
@@ -47,74 +147,65 @@ export async function apiFetch<T>(
     }
   }
 
-  const res = await fetch(path.startsWith('/api') ? path : `/api/v1${path}`, {
-    credentials: 'include',
-    ...rest,
-    headers: reqHeaders,
-    body: json !== undefined ? JSON.stringify(json) : rest.body,
-  });
+  const runFetch = async (): Promise<{ data: T; meta?: Record<string, unknown> }> => {
+    const res = await fetch(fullUrl, {
+      credentials: 'include',
+      ...rest,
+      headers: reqHeaders,
+      body: json !== undefined ? JSON.stringify(json) : rest.body,
+    });
 
-  const contentType = res.headers.get('content-type') || '';
-  if (!contentType.includes('application/json')) {
-    if (!res.ok) {
-      throw new ApiClientError(res.status, 'HTTP_ERROR', `Request failed (${res.status})`);
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      if (!res.ok) {
+        throw new ApiClientError(res.status, 'HTTP_ERROR', `Request failed (${res.status})`);
+      }
+      return { data: {} as T };
     }
-    return {} as T;
+
+    const payload = (await res.json()) as ApiResponse<T>;
+    if (!res.ok || payload.status === 'error') {
+      throw new ApiClientError(
+        res.status,
+        payload.error?.code || 'API_ERROR',
+        payload.error?.message || `Request failed (${res.status})`,
+        payload.error?.details
+      );
+    }
+
+    const result = { data: payload.data as T, meta: payload.meta };
+    if (canCache) {
+      storeGetCache(fullUrl, result);
+    } else if (!isGet) {
+      invalidateCacheForMutation(fullUrl);
+    }
+    return result;
+  };
+
+  if (isGet) {
+    const promise = runFetch().finally(() => {
+      inflightGetMap.delete(fullUrl);
+    });
+    inflightGetMap.set(fullUrl, promise);
+    return promise;
   }
 
-  const payload = (await res.json()) as ApiResponse<T>;
-  if (!res.ok || payload.status === 'error') {
-    throw new ApiClientError(
-      res.status,
-      payload.error?.code || 'API_ERROR',
-      payload.error?.message || `Request failed (${res.status})`,
-      payload.error?.details
-    );
-  }
+  return runFetch();
+}
 
-  return payload.data as T;
+export async function apiFetch<T>(
+  path: string,
+  options: RequestInit & { json?: unknown } = {}
+): Promise<T> {
+  const result = await executeApiRequest<T>(path, options);
+  return result.data;
 }
 
 export async function apiFetchWithMeta<T>(
   path: string,
   options: RequestInit & { json?: unknown } = {}
 ): Promise<{ data: T; meta?: Record<string, unknown> }> {
-  const { json, headers, ...rest } = options;
-  const reqHeaders = new Headers(headers);
-  if (json !== undefined && !reqHeaders.has('Content-Type')) {
-    reqHeaders.set('Content-Type', 'application/json');
-  }
-
-  // Dual-layer session fallback: attach client token if cookies are blocked/partitioned on PWA
-  if (!reqHeaders.has('authorization') && typeof window !== 'undefined') {
-    try {
-      const storedToken = localStorage.getItem('cp_token');
-      if (storedToken) {
-        reqHeaders.set('authorization', `Bearer ${storedToken}`);
-      }
-    } catch {
-      // ignore storage access errors
-    }
-  }
-
-  const res = await fetch(path.startsWith('/api') ? path : `/api/v1${path}`, {
-    credentials: 'include',
-    ...rest,
-    headers: reqHeaders,
-    body: json !== undefined ? JSON.stringify(json) : rest.body,
-  });
-
-  const payload = (await res.json()) as ApiResponse<T>;
-  if (!res.ok || payload.status === 'error') {
-    throw new ApiClientError(
-      res.status,
-      payload.error?.code || 'API_ERROR',
-      payload.error?.message || `Request failed (${res.status})`,
-      payload.error?.details
-    );
-  }
-
-  return { data: payload.data as T, meta: payload.meta };
+  return executeApiRequest<T>(path, options);
 }
 
 export async function generateImageLqip(file: File): Promise<{

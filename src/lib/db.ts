@@ -130,12 +130,15 @@ export async function connectDB(): Promise<typeof mongoose> {
   }
 
   if (!cached.promise) {
+    const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
     cached.promise = connectMongoose(uri, {
       dbName: env.MONGODB_DB_NAME,
-      maxPoolSize: 20,
-      minPoolSize: 2,
+      maxPoolSize: isServerless ? 5 : 15,
+      minPoolSize: 0,
+      maxIdleTimeMS: 15000,
+      connectTimeoutMS: 8000,
       serverSelectionTimeoutMS: 10000,
-      socketTimeoutMS: 45000,
+      socketTimeoutMS: 30000,
     })
       .then((m) => {
         logger.info({ db: env.MONGODB_DB_NAME }, 'MongoDB connected');

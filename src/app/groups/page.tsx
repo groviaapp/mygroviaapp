@@ -128,11 +128,15 @@ export default function GroupsDirectoryPage() {
   }, [tab, category, query, error]);
 
   useEffect(() => {
+    if (!query.trim()) {
+      void loadGroups();
+      return;
+    }
     const timer = setTimeout(() => {
       void loadGroups();
-    }, 150);
+    }, 180);
     return () => clearTimeout(timer);
-  }, [loadGroups]);
+  }, [loadGroups, query]);
 
   async function handleJoinOrLeave(group: GroupSummary) {
     if (!user) {

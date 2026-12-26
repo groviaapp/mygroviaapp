@@ -79,9 +79,13 @@ export default function FundingDirectoryPage() {
   }, [tab, query]);
 
   useEffect(() => {
-    const timer = setTimeout(() => void loadCampaigns(), 150);
+    if (!query.trim()) {
+      void loadCampaigns();
+      return;
+    }
+    const timer = setTimeout(() => void loadCampaigns(), 180);
     return () => clearTimeout(timer);
-  }, [loadCampaigns]);
+  }, [loadCampaigns, query]);
 
   async function handleUploadCover(file: File) {
     setUploadingCover(true);

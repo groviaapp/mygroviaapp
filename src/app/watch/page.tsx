@@ -38,9 +38,13 @@ export default function WatchFeedPage() {
   }, []);
 
   useEffect(() => {
+    if (!query.trim()) {
+      void loadVideos(1, '', false);
+      return;
+    }
     const timer = setTimeout(() => {
       void loadVideos(1, query, false);
-    }, 150);
+    }, 180);
     return () => clearTimeout(timer);
   }, [query, loadVideos]);
 

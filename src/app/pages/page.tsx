@@ -104,11 +104,15 @@ export default function PagesDirectoryPage() {
   }, [tab, category, query, error]);
 
   useEffect(() => {
+    if (!query.trim()) {
+      void loadPages();
+      return;
+    }
     const timer = setTimeout(() => {
       void loadPages();
-    }, 150);
+    }, 180);
     return () => clearTimeout(timer);
-  }, [loadPages]);
+  }, [loadPages, query]);
 
   async function handleToggleFollow(page: PageSummary) {
     if (!user) {

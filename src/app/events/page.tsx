@@ -117,11 +117,15 @@ export default function EventsDirectoryPage() {
   }, [tab, query, error]);
 
   useEffect(() => {
+    if (!query.trim()) {
+      void loadEvents();
+      return;
+    }
     const timer = setTimeout(() => {
       void loadEvents();
-    }, 150);
+    }, 180);
     return () => clearTimeout(timer);
-  }, [loadEvents]);
+  }, [loadEvents, query]);
 
   async function handleRsvp(ev: EventItem, target: 'going' | 'interested') {
     if (!user) {

@@ -11,7 +11,7 @@ import {
   GoogleAuthProvider,
 } from 'firebase/auth';
 import { getFirestore, Firestore } from 'firebase/firestore';
-import { getMessaging, Messaging, isSupported } from 'firebase/messaging';
+import type { Messaging } from 'firebase/messaging';
 import { publicEnv } from '../env';
 
 let appInstance: FirebaseApp | null = null;
@@ -75,6 +75,7 @@ export { browserPopupRedirectResolver };
 
 export async function getFirebaseClientMessaging(): Promise<Messaging | null> {
   if (typeof window === 'undefined') return null;
+  const { getMessaging, isSupported } = await import('firebase/messaging');
   const supported = await isSupported();
   if (!supported) return null;
   return getMessaging(getFirebaseClientApp());

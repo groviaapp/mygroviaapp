@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -57,14 +58,27 @@ import { useApp } from '@/components/providers/AppContext';
 import { Avatar } from '@/components/ui/avatar';
 import { ActionSheet, ActionSheetGroup, ActionSheetItem } from '@/components/mobile/ActionSheet';
 import { RightRail } from './RightRail';
-import { Soundbar } from './Soundbar';
-import { AccountSwitcherModal } from '@/components/modals/AccountSwitcherModal';
-import { HotkeysModal } from '@/components/modals/HotkeysModal';
-import { DeviceSwitcherOverlay } from './DeviceSwitcherOverlay';
-import { PushNotificationPrompt } from '@/components/notifications/PushNotificationPrompt';
 import { clearBootstrapCache } from '@/components/providers/AppContext';
-import { apiFetch } from '@/lib/api-client';
+import { apiFetch, clearApiGetCache } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
+
+const Soundbar = dynamic(() => import('./Soundbar').then((m) => m.Soundbar), { ssr: false });
+const AccountSwitcherModal = dynamic(
+  () => import('@/components/modals/AccountSwitcherModal').then((m) => m.AccountSwitcherModal),
+  { ssr: false }
+);
+const HotkeysModal = dynamic(
+  () => import('@/components/modals/HotkeysModal').then((m) => m.HotkeysModal),
+  { ssr: false }
+);
+const DeviceSwitcherOverlay = dynamic(
+  () => import('./DeviceSwitcherOverlay').then((m) => m.DeviceSwitcherOverlay),
+  { ssr: false }
+);
+const PushNotificationPrompt = dynamic(
+  () => import('@/components/notifications/PushNotificationPrompt').then((m) => m.PushNotificationPrompt),
+  { ssr: false }
+);
 
 export function AppShell({
   children,
@@ -110,6 +124,7 @@ export function AppShell({
         json: { action: 'switch_back' },
       });
       clearBootstrapCache();
+      clearApiGetCache();
       await refreshBootstrap();
       window.location.reload();
     } catch {
@@ -1174,8 +1189,12 @@ export function AppShell({
       <Soundbar />
       <PushNotificationPrompt />
       <DeviceSwitcherOverlay />
-      <AccountSwitcherModal open={switcherOpen} onClose={() => setSwitcherOpen(false)} />
-      <HotkeysModal open={hotkeysOpen} onClose={() => setHotkeysOpen(false)} />
+      {switcherOpen && (
+        <AccountSwitcherModal open={switcherOpen} onClose={() => setSwitcherOpen(false)} />
+      )}
+      {hotkeysOpen && (
+        <HotkeysModal open={hotkeysOpen} onClose={() => setHotkeysOpen(false)} />
+      )}
     </div>
   );
 }

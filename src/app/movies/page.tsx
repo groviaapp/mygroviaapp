@@ -70,9 +70,13 @@ export default function MoviesDirectoryPage() {
   }, [genre, query]);
 
   useEffect(() => {
-    const timer = setTimeout(() => void loadMovies(), 150);
+    if (!query.trim()) {
+      void loadMovies();
+      return;
+    }
+    const timer = setTimeout(() => void loadMovies(), 180);
     return () => clearTimeout(timer);
-  }, [loadMovies]);
+  }, [loadMovies, query]);
 
   async function handleAddMovie(e: React.FormEvent) {
     e.preventDefault();

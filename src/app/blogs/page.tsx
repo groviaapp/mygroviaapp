@@ -105,9 +105,13 @@ export default function BlogsDirectoryPage() {
   }, [tab, category, query]);
 
   useEffect(() => {
-    const timer = setTimeout(() => void loadArticles(), 150);
+    if (!query.trim()) {
+      void loadArticles();
+      return;
+    }
+    const timer = setTimeout(() => void loadArticles(), 180);
     return () => clearTimeout(timer);
-  }, [loadArticles]);
+  }, [loadArticles, query]);
 
   async function handleUploadCover(file: File) {
     setUploadingCover(true);
