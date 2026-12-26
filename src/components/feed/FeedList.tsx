@@ -456,29 +456,35 @@ export function FeedList({
         </div>
       ) : (
         <>
-          {posts.map((post, idx) => (
-            <div
-              key={post.id}
-              style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 380px' }}
-            >
-              <PostCard
-                post={post}
-                reelSource={mode === 'feed' ? 'feed' : 'for_you'}
-                onDeleted={(id) => {
-                  removePostFromAllFeedCaches(id);
-                  setPosts((prev) => prev.filter((p) => p.id !== id && p._id !== id));
-                }}
-                onUpdated={(id, patch) => {
-                  updatePostInAllFeedCaches(id, patch);
-                  setPosts((prev) =>
-                    prev.map((p) => (p.id === id || p._id === id ? { ...p, ...patch } : p))
-                  );
-                }}
-                onQuote={(target) => setQuotePost(target)}
-              />
-              {adSlotSet?.has(idx) && <FeedAdCard slotIndex={idx} />}
-            </div>
-          ))}
+          {(() => {
+            const feedVideoPosts = posts.filter((p) =>
+              p.media?.some((m) => m.type === 'video' && (m.publicUrl || m.url))
+            );
+            return posts.map((post, idx) => (
+              <div
+                key={post.id}
+                style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 380px' }}
+              >
+                <PostCard
+                  post={post}
+                  reelSource={mode === 'feed' ? 'feed' : 'for_you'}
+                  reelQueuePosts={feedVideoPosts}
+                  onDeleted={(id) => {
+                    removePostFromAllFeedCaches(id);
+                    setPosts((prev) => prev.filter((p) => p.id !== id && p._id !== id));
+                  }}
+                  onUpdated={(id, patch) => {
+                    updatePostInAllFeedCaches(id, patch);
+                    setPosts((prev) =>
+                      prev.map((p) => (p.id === id || p._id === id ? { ...p, ...patch } : p))
+                    );
+                  }}
+                  onQuote={(target) => setQuotePost(target)}
+                />
+                {adSlotSet?.has(idx) && <FeedAdCard slotIndex={idx} />}
+              </div>
+            ));
+          })()}
 
           {hasMore && (
             <div ref={loadMoreRef}>

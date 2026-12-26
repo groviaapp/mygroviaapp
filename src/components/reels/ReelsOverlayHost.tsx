@@ -102,6 +102,7 @@ export function ReelsOverlayHost() {
         key={payload.launchId}
         overlayMode
         initialPost={payload.post}
+        initialQueue={payload.initialQueue}
         initialTab={payload.tab}
         initialTime={payload.initialTime}
         initialMuted={payload.initialMuted}

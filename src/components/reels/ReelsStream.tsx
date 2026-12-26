@@ -186,6 +186,7 @@ function ReelSlide({
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTapRef = useRef<number>(0);
   const appliedInitialTimeRef = useRef<boolean>(false);
+  const pointerOriginRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
 
   const hasWarmAdopted = Boolean(adoptedVideoEl && adoptedVideoEl.readyState >= 2);
   const [paused, setPaused] = useState(false);
@@ -419,16 +420,33 @@ function ReelSlide({
   }
 
   // TikTok / Social-Node gestures: tap = play/pause, double-tap = heart, hold = 2x speed
-  function handlePointerDown() {
+  // Tracks movement so fast vertical swipes never accidentally pause or trigger 2x speed
+  function handlePointerDown(e: React.PointerEvent) {
+    pointerOriginRef.current = { x: e.clientX, y: e.clientY, moved: false };
     if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
     holdTimerRef.current = setTimeout(() => {
+      if (pointerOriginRef.current?.moved) return;
       setFastForward(true);
       const vid = getVideoEl();
       if (vid) vid.playbackRate = 2;
     }, 320);
   }
 
-  function handlePointerUp() {
+  function handlePointerMove(e: React.PointerEvent) {
+    const origin = pointerOriginRef.current;
+    if (!origin || origin.moved) return;
+    if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 10) {
+      origin.moved = true;
+      if (holdTimerRef.current) {
+        clearTimeout(holdTimerRef.current);
+        holdTimerRef.current = null;
+      }
+    }
+  }
+
+  function handlePointerUp(e: React.PointerEvent) {
+    const origin = pointerOriginRef.current;
+    pointerOriginRef.current = null;
     if (holdTimerRef.current) {
       clearTimeout(holdTimerRef.current);
       holdTimerRef.current = null;
@@ -437,6 +455,9 @@ function ReelSlide({
       setFastForward(false);
       const vid = getVideoEl();
       if (vid) vid.playbackRate = 1;
+      return;
+    }
+    if (origin && (origin.moved || Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 10)) {
       return;
     }
 
@@ -462,6 +483,7 @@ function ReelSlide({
   }
 
   function handlePointerLeave() {
+    pointerOriginRef.current = null;
     if (holdTimerRef.current) {
       clearTimeout(holdTimerRef.current);
       holdTimerRef.current = null;
@@ -540,6 +562,7 @@ function ReelSlide({
         {/* Interactive gesture surface */}
         <div
           onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerLeave}
           onPointerLeave={handlePointerLeave}
@@ -727,6 +750,7 @@ export interface ReelsStreamProps {
   /** When true, runs inside ReelsOverlayHost on top of the current page with zero route lag. */
   overlayMode?: boolean;
   initialPost?: SerializedPost | null;
+  initialQueue?: SerializedPost[];
   initialTab?: ReelsLaunchTab;
   initialTime?: number;
   initialMuted?: boolean;
@@ -738,6 +762,7 @@ export interface ReelsStreamProps {
 export function ReelsStream({
   overlayMode = false,
   initialPost = null,
+  initialQueue,
   initialTab,
   initialTime = 0,
   initialMuted,
@@ -790,11 +815,33 @@ export function ReelsStream({
   const startInitialTimeRef = useRef<number>(initialLaunch.handoff?.currentTime || 0);
   const [sessionSeed] = useState<number>(() => Math.floor(Math.random() * 90000) + 1000);
 
-  const initialCache = !initialLaunch.startId ? readReelsCache(initialLaunch.tab, user?.id) : null;
-  const [reels, setReels] = useState<ReelPost[]>(() =>
-    initialLaunch.handoff?.post ? [initialLaunch.handoff.post] : initialCache?.items || []
-  );
-  const [page, setPage] = useState<number>(() => initialCache?.page || 1);
+  const initialCache = readReelsCache(initialLaunch.tab, user?.id);
+  const [reels, setReels] = useState<ReelPost[]>(() => {
+    if (initialLaunch.handoff?.post) {
+      const startPost = initialLaunch.handoff.post;
+      const seen = new Set<string>([startPost.id]);
+      const seeded: ReelPost[] = [startPost];
+      // Immediately seed sibling video posts from caller (e.g. Videos/Home feed) + Reels cache
+      // so swiping up works seamlessly on frame 1 (0ms) without waiting for API fetch!
+      const candidateLists = [
+        Array.isArray(initialQueue) ? initialQueue : [],
+        initialCache?.items || [],
+      ];
+      for (const list of candidateLists) {
+        for (const item of list) {
+          if (!item?.id || seen.has(item.id)) continue;
+          if (!item.media?.some((m) => m.type === 'video' && (m.publicUrl || m.url))) continue;
+          seen.add(item.id);
+          seeded.push(item as ReelPost);
+          if (seeded.length >= 12) break;
+        }
+        if (seeded.length >= 12) break;
+      }
+      return seeded;
+    }
+    return initialCache?.items || [];
+  });
+  const [page, setPage] = useState<number>(() => (initialLaunch.startId ? 1 : initialCache?.page || 1));
   const [hasMore, setHasMore] = useState<boolean>(() =>
     initialLaunch.handoff?.post ? true : initialCache?.hasMore || false
   );
@@ -803,6 +850,7 @@ export function ReelsStream({
   );
   const [loadingMore, setLoadingMore] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const activeIndexRef = useRef(0);
 
   // Shared follow state across all reels (TikTok behavior)
   const [followedAuthors, setFollowedAuthors] = useState<Record<string, boolean>>({});
@@ -932,16 +980,25 @@ export function ReelsStream({
           if (append) {
             nextList = [...prev, ...withVideo.filter((w) => !prev.some((e) => e.id === w.id))];
           } else if (startId && prev.length > 0) {
-            // Preserve Slide 0 cleanly (updating its metadata) and append all following reels below it
-            const slide0 = prev[0];
-            const freshSlide0 = withVideo.find((w) => w.id === slide0.id);
-            const mergedSlide0 = freshSlide0 ? { ...slide0, ...freshSlide0 } : slide0;
-            const trailing = withVideo.filter((w) => w.id !== slide0.id);
-            nextList = [mergedSlide0, ...trailing];
+            // Preserve Slide 0 AND any slide the user already swiped up to while the API was in-flight
+            const keepCount = Math.max(1, Math.min(prev.length, activeIndexRef.current + 1));
+            const preserved = prev.slice(0, keepCount).map((existing) => {
+              const fresh = withVideo.find((w) => w.id === existing.id);
+              return fresh ? { ...existing, ...fresh } : existing;
+            });
+            const preservedIds = new Set(preserved.map((p) => p.id));
+            const trailingFromApi = withVideo.filter((w) => !preservedIds.has(w.id));
+            if (trailingFromApi.length > 0) {
+              nextList = [...preserved, ...trailingFromApi];
+            } else {
+              // Keep pre-seeded sibling videos if API returned only Slide 0
+              const remainingSeeded = prev.slice(keepCount).filter((p) => !preservedIds.has(p.id));
+              nextList = [...preserved, ...remainingSeeded];
+            }
           } else {
             nextList = withVideo;
           }
-          if (!startId) {
+          if (!startId || nextList.length > 1) {
             writeReelsCache(resolvedTab, {
               items: nextList,
               page: pageNum,
@@ -1050,27 +1107,56 @@ export function ReelsStream({
   // Observe active slide & prefetch next batch early (TikTok infinite stream)
   useEffect(() => {
     const root = streamRef.current;
-    if (!root || reels.length === 0 || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
-            const idx = Number((entry.target as HTMLElement).dataset.reelIdx);
-            if (!Number.isNaN(idx)) {
-              setActiveIndex(idx);
-              if (idx >= reels.length - 3 && hasMore && !loadingMore) {
-                void loadReels(page + 1, tab, true, true, { startId: startPostId });
+    if (!root || reels.length === 0) return;
+
+    const handleActiveChange = (idx: number) => {
+      activeIndexRef.current = idx;
+      setActiveIndex(idx);
+      if (idx >= reels.length - 3 && hasMore && !loadingMore) {
+        void loadReels(page + 1, tab, true, true, { startId: startPostId });
+      }
+    };
+
+    // Scroll fallback keeps activeIndex synced on iOS/mobile rapid swipes inside portals
+    let rafId = 0;
+    const onScroll = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        const slideH = root.clientHeight;
+        if (!slideH) return;
+        const idx = Math.max(0, Math.min(reels.length - 1, Math.round(root.scrollTop / slideH)));
+        if (idx !== activeIndexRef.current) {
+          handleActiveChange(idx);
+        }
+      });
+    };
+    root.addEventListener('scroll', onScroll, { passive: true });
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
+              const idx = Number((entry.target as HTMLElement).dataset.reelIdx);
+              if (!Number.isNaN(idx)) {
+                handleActiveChange(idx);
               }
             }
           }
-        }
-      },
-      { root, threshold: [0.6] }
-    );
-    slideRefs.current.forEach((el) => {
-      if (el) observer.observe(el);
-    });
-    return () => observer.disconnect();
+        },
+        { root, threshold: [0.6] }
+      );
+      slideRefs.current.forEach((el) => {
+        if (el) observer?.observe(el);
+      });
+    }
+
+    return () => {
+      root.removeEventListener('scroll', onScroll);
+      if (rafId) cancelAnimationFrame(rafId);
+      observer?.disconnect();
+    };
   }, [reels, hasMore, loadingMore, page, tab, startPostId, loadReels]);
 
   const scrollToIndex = useCallback(
@@ -1319,7 +1405,8 @@ export function ReelsStream({
             {/* Vertical snap stream */}
             <div
               ref={streamRef}
-              className="h-full snap-y snap-mandatory overflow-y-auto overscroll-y-contain hidden-scroll"
+              style={{ WebkitOverflowScrolling: 'touch' }}
+              className="h-full snap-y snap-mandatory overflow-y-auto overscroll-y-contain touch-pan-y hidden-scroll"
             >
               {reels.map((post, idx) => {
                 const authorId = String(post.author?._id || post.author?.id || '');
@@ -1335,7 +1422,7 @@ export function ReelsStream({
                       slideRefs.current[idx] = el;
                     }}
                     data-reel-idx={idx}
-                    className="h-full w-full snap-start snap-always"
+                    className="h-full min-h-full w-full snap-start snap-always"
                   >
                     <ReelSlide
                       post={post}

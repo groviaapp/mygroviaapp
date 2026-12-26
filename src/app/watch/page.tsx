@@ -117,6 +117,8 @@ export default function WatchFeedPage() {
               <PostCard
                 key={post.id}
                 post={post}
+                reelSource="for_you"
+                reelQueuePosts={posts}
                 onDeleted={(id) => setPosts((prev) => prev.filter((p) => p.id !== id))}
               />
             ))}

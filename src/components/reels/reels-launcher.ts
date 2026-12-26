@@ -7,6 +7,8 @@ export type ReelsLaunchTab = 'for_you' | 'following' | 'auto';
 export interface ReelsOverlayLaunchPayload {
   launchId: number;
   post: SerializedPost;
+  /** Optional already-loaded sibling video posts so swiping up works on frame 1 (0ms). */
+  initialQueue?: SerializedPost[];
   tab: ReelsLaunchTab;
   initialTime: number;
   initialMuted?: boolean;

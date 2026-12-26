@@ -59,18 +59,18 @@ export async function GET(req: NextRequest) {
 
       const reelAudienceClause: Record<string, unknown> = authCtx
         ? {
-            $or: [
-              { audience: { $in: ['public', null] } },
-              { audience: { $exists: false } },
-              { userId: authCtx.user._id },
-              ...(followingIdsForViewer.length > 0
-                ? [{ audience: 'followers', userId: { $in: followingIdsForViewer } }]
-                : []),
-            ],
-          }
+          $or: [
+            { audience: { $in: ['public', null] } },
+            { audience: { $exists: false } },
+            { userId: authCtx.user._id },
+            ...(followingIdsForViewer.length > 0
+              ? [{ audience: 'followers', userId: { $in: followingIdsForViewer } }]
+              : []),
+          ],
+        }
         : {
-            $or: [{ audience: { $in: ['public', null] } }, { audience: { $exists: false } }],
-          };
+          $or: [{ audience: { $in: ['public', null] } }, { audience: { $exists: false } }],
+        };
 
       const hiddenPostSet = new Set(hiddenPostIds.map((id) => String(id)));
       const blockedSet = new Set(hiddenAuthorIds.map((id) => String(id)));
@@ -114,22 +114,38 @@ export async function GET(req: NextRequest) {
         }
       }
 
-      // When launched from a feed with tab=auto, choose Following if the viewer follows
-      // the expanded video's creator and has other followed reels; otherwise use For You.
+      // When launched from a feed with tab=auto, choose Following ONLY if the viewer follows
+      // the expanded video's creator AND has at least 1 other visible, active followed video post;
+      // otherwise use For You so swiping up always yields a rich stream of reels.
       let subTab: 'for_you' | 'following' = requestedTab === 'following' ? 'following' : 'for_you';
       if (requestedTab === 'auto' && authCtx && activeFollowing.length > 0) {
         const startAuthorId = startDoc
           ? String((startDoc.userId as { _id?: unknown } | null)?._id || startDoc.userId || '')
           : '';
         if (startAuthorId && followingSetForViewer.has(startAuthorId)) {
-          const otherFollowedVideo = await Media.exists({
+          const followedVideoMedia = await Media.find({
             targetType: 'post',
             type: MediaType.VIDEO,
             ownerId: { $in: activeFollowing },
             ...(startDoc ? { targetId: { $ne: startDoc._id } } : {}),
-          });
-          if (otherFollowedVideo) {
-            subTab = 'following';
+          })
+            .select('targetId')
+            .sort({ createdAt: -1 })
+            .limit(30)
+            .lean();
+          const followedCandidatePostIds = followedVideoMedia
+            .map((m) => m.targetId as Types.ObjectId | undefined)
+            .filter((id): id is Types.ObjectId => Boolean(id) && !hiddenPostSet.has(String(id)));
+          if (followedCandidatePostIds.length > 0) {
+            const hasPlayableFollowedPost = await Post.exists({
+              _id: { $in: followedCandidatePostIds },
+              userId: { $in: activeFollowing },
+              status: { $in: [PostStatus.ACTIVE, PostStatus.PUBLISHED] },
+              $and: [reelAudienceClause],
+            });
+            if (hasPlayableFollowedPost) {
+              subTab = 'following';
+            }
           }
         }
       }
@@ -289,21 +305,21 @@ export async function GET(req: NextRequest) {
       const pageIds = pageSlice.map((p) => p._id);
       const [userReactions, userBookmarks] = authCtx
         ? await Promise.all([
-            Reaction.find({
-              targetType: 'post',
-              targetId: { $in: pageIds },
-              userId: authCtx.user._id,
-            })
-              .select('targetId unifiedId')
-              .lean(),
-            Bookmark.find({
-              userId: authCtx.user._id,
-              targetType: 'post',
-              targetId: { $in: pageIds },
-            })
-              .select('targetId')
-              .lean(),
-          ])
+          Reaction.find({
+            targetType: 'post',
+            targetId: { $in: pageIds },
+            userId: authCtx.user._id,
+          })
+            .select('targetId unifiedId')
+            .lean(),
+          Bookmark.find({
+            userId: authCtx.user._id,
+            targetType: 'post',
+            targetId: { $in: pageIds },
+          })
+            .select('targetId')
+            .lean(),
+        ])
         : [[], []];
 
       const reactMap = new Map<string, string[]>();
@@ -373,18 +389,18 @@ export async function GET(req: NextRequest) {
     // Enforce audience visibility (public / followers / only_me)
     const audienceClause: Record<string, unknown> = authCtx
       ? {
-          $or: [
-            { audience: { $in: ['public', null] } },
-            { audience: { $exists: false } },
-            { userId: authCtx.user._id },
-            ...(followingIdsForViewer.length > 0
-              ? [{ audience: 'followers', userId: { $in: followingIdsForViewer } }]
-              : []),
-          ],
-        }
+        $or: [
+          { audience: { $in: ['public', null] } },
+          { audience: { $exists: false } },
+          { userId: authCtx.user._id },
+          ...(followingIdsForViewer.length > 0
+            ? [{ audience: 'followers', userId: { $in: followingIdsForViewer } }]
+            : []),
+        ],
+      }
       : {
-          $or: [{ audience: { $in: ['public', null] } }, { audience: { $exists: false } }],
-        };
+        $or: [{ audience: { $in: ['public', null] } }, { audience: { $exists: false } }],
+      };
     filter.$and = [audienceClause];
 
     if (onsetRaw) {
@@ -654,20 +670,20 @@ export async function GET(req: NextRequest) {
         : [],
       authCtx
         ? PostUnlock.find({
-            userId: authCtx.user._id,
-            postId: { $in: postIds },
-          })
-            .select('postId')
-            .lean()
+          userId: authCtx.user._id,
+          postId: { $in: postIds },
+        })
+          .select('postId')
+          .lean()
         : [],
       authCtx
         ? CreatorSubscription.find({
-            subscriberId: authCtx.user._id,
-            status: 'active',
-            currentPeriodEnd: { $gt: new Date() },
-          })
-            .select('creatorId')
-            .lean()
+          subscriberId: authCtx.user._id,
+          status: 'active',
+          currentPeriodEnd: { $gt: new Date() },
+        })
+          .select('creatorId')
+          .lean()
         : [],
     ]);
 

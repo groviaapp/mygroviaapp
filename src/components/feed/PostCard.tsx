@@ -222,6 +222,7 @@ export function PostCard({
   onQuote,
   isDetailView = false,
   reelSource = 'for_you',
+  reelQueuePosts,
 }: {
   post: SerializedPost;
   onDeleted?: (id: string) => void;
@@ -229,6 +230,7 @@ export function PostCard({
   onQuote?: (post: SerializedPost) => void;
   isDetailView?: boolean;
   reelSource?: 'feed' | 'for_you';
+  reelQueuePosts?: SerializedPost[];
 }) {
   const router = useRouter();
   const { user, bootstrap, locale, playAudio, soundbarTrack, isAudioPlaying, togglePlayAudio, socket } =
@@ -314,8 +316,19 @@ export function PostCard({
         title: targetPost.title,
         createdAt: targetPost.createdAt || new Date().toISOString(),
       };
+      // Order any sibling video posts starting right after the tapped post so swiping up feels natural
+      let orderedQueue: SerializedPost[] | undefined;
+      if (Array.isArray(reelQueuePosts) && reelQueuePosts.length > 1) {
+        const idx = reelQueuePosts.findIndex((p) => p.id === normalizedPost.id);
+        orderedQueue =
+          idx >= 0
+            ? [...reelQueuePosts.slice(idx + 1), ...reelQueuePosts.slice(0, idx)]
+            : reelQueuePosts;
+      }
+
       openReelsOverlay({
         post: normalizedPost,
+        initialQueue: orderedQueue,
         tab: reelSource === 'feed' && user ? 'auto' : 'for_you',
         initialTime: state.currentTime,
         initialMuted: state.muted,
@@ -323,7 +336,19 @@ export function PostCard({
         restoreVideo: state.restoreVideo,
       });
     },
-    [reelSource, user]
+    [reelQueuePosts, reelSource, user]
+  );
+
+  const handlePostTextClick = useCallback(
+    (e: React.MouseEvent) => {
+      if (isDetailView || !post.hashId) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('a, button, input, textarea, [role="button"]')) return;
+      const selection = typeof window !== 'undefined' ? window.getSelection()?.toString() : '';
+      if (selection && selection.length > 0) return;
+      router.push(`/publication/${post.hashId}`);
+    },
+    [isDetailView, post.hashId, router]
   );
 
   const liked = viewerReactions.length > 0;
@@ -1110,7 +1135,17 @@ export function PostCard({
         </div>
 
         {/* Title & Body */}
-        {activePost.title && <h3 className="text-title-3 font-semibold text-lab-pr">{activePost.title}</h3>}
+        {activePost.title && (
+          <h3
+            onClick={handlePostTextClick}
+            className={cn(
+              'text-title-3 font-semibold text-lab-pr',
+              !isDetailView && post.hashId && 'cursor-pointer'
+            )}
+          >
+            {activePost.title}
+          </h3>
+        )}
 
         {activePost.isLocked ? (
           <div className="rounded-2xl border border-bord-pr bg-fill-qt/60 p-6 text-center space-y-3">
@@ -1147,7 +1182,11 @@ export function PostCard({
         ) : activePost.content ? (
           bgPreset ? (
             <div
-              className="rounded-2xl px-6 py-10 text-center flex items-center justify-center min-h-[200px]"
+              onClick={handlePostTextClick}
+              className={cn(
+                'rounded-2xl px-6 py-10 text-center flex items-center justify-center min-h-[200px]',
+                !isDetailView && post.hashId && 'cursor-pointer'
+              )}
               style={{ background: bgPreset.background, color: bgPreset.textColor }}
             >
               <p className="text-title-3 sm:text-title-2 font-bold leading-snug whitespace-pre-wrap break-words text-white">
@@ -1155,7 +1194,13 @@ export function PostCard({
               </p>
             </div>
           ) : (
-            <div className="text-par-m text-lab-pr whitespace-pre-wrap break-words leading-relaxed">
+            <div
+              onClick={handlePostTextClick}
+              className={cn(
+                'text-par-m text-lab-pr whitespace-pre-wrap break-words leading-relaxed',
+                !isDetailView && post.hashId && 'cursor-pointer'
+              )}
+            >
               {renderRichContent(translatedText || activePost.content)}
               {translating && <span className="ml-2 text-cap-s text-lab-tr">Translating...</span>}
             </div>
@@ -1850,10 +1895,21 @@ export function PostCard({
             <div className="flex items-center justify-between pt-1 text-cap-l text-lab-sc">
               <button
                 type="button"
-                onClick={() => setWhoReactedOpen(true)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (isDetailView) {
+                    setWhoReactedOpen(true);
+                  } else if (post.hashId) {
+                    router.push(`/publication/${post.hashId}`);
+                  }
+                }}
                 className="group/reactions -mx-1.5 -my-1 inline-flex items-center rounded-full px-1.5 py-1 transition-colors hover:bg-fill-qt cursor-pointer"
-                title="View who reacted"
-                aria-label={`${reactionsCount} reactions, view who reacted`}
+                title={isDetailView ? 'View who reacted' : 'Open publication details'}
+                aria-label={
+                  isDetailView
+                    ? `${reactionsCount} reactions, view who reacted`
+                    : `${reactionsCount} reactions, open publication`
+                }
               >
                 <span className="inline-flex items-center">
                   {stackedIcons.map((rx, idx) => (
