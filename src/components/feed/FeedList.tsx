@@ -224,7 +224,7 @@ export function FeedList({
           void loadPosts(next, true);
         }
       },
-      { rootMargin: '250px' }
+      { rootMargin: '320px 0px' }
     );
     observer.observe(el);
     return () => observer.disconnect();

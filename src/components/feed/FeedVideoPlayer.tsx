@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Loader2, VideoOff } from 'lucide-react';
+import { Loader2, Play, VideoOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface FeedVideoPlayerProps {
@@ -14,10 +14,11 @@ interface FeedVideoPlayerProps {
 }
 
 /**
- * Viewport-aware video player for feed posts:
- * - Defers network preload for off-screen videos so visible videos buffer immediately.
- * - Shows a subtle buffering indicator until the first frame / playback is ready.
- * - Appends `#t=0.001` when no poster is present so browsers paint the first frame.
+ * Data-saver, instant-loading feed video player matching Social-Node's pattern:
+ * - Uses `preload="none"` until the user hits Play (zero wasted bytes or competing downloads on feed load).
+ * - Displays poster/thumbnail + clean centered Play overlay immediately.
+ * - Shows a buffering spinner only while actively loading/waiting after Play is tapped.
+ * - Adds `playsInline` and native controls once activated.
  */
 export function FeedVideoPlayer({
   src,
@@ -27,38 +28,30 @@ export function FeedVideoPlayer({
   compact = false,
   children,
 }: FeedVideoPlayerProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [inView, setInView] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [activated, setActivated] = useState(false);
   const [ready, setReady] = useState(false);
   const [buffering, setBuffering] = useState(false);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') {
-      setInView(true);
-      return;
-    }
+    if (!activated) return;
+    const vid = videoRef.current;
+    if (!vid) return;
+    vid.preload = 'auto';
+    vid.play().catch(() => {
+      setBuffering(false);
+    });
+  }, [activated]);
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setInView(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '250px 0px', threshold: 0.01 }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  const videoSrc =
-    src && !poster && !src.includes('#') ? `${src}#t=0.001` : src;
+  const handleActivate = () => {
+    if (failed) return;
+    setBuffering(true);
+    setActivated(true);
+  };
 
   return (
     <div
-      ref={containerRef}
       className={cn(
         'relative w-full overflow-hidden bg-black flex items-center justify-center',
         compact ? 'min-h-[160px] max-h-56 rounded-xl' : 'min-h-[240px] max-h-[500px] sm:max-h-[540px]',
@@ -73,11 +66,13 @@ export function FeedVideoPlayer({
       ) : (
         <>
           <video
-            src={videoSrc}
+            ref={videoRef}
+            src={activated ? src : poster ? undefined : `${src}#t=0.5`}
             poster={poster || undefined}
-            controls
+            controls={activated}
             playsInline
-            preload={inView ? 'metadata' : 'none'}
+            preload="none"
+            crossOrigin="anonymous"
             onLoadedData={() => {
               setReady(true);
               setBuffering(false);
@@ -86,30 +81,54 @@ export function FeedVideoPlayer({
               setReady(true);
               setBuffering(false);
             }}
-            onWaiting={() => setBuffering(true)}
+            onWaiting={() => {
+              if (activated) setBuffering(true);
+            }}
             onPlaying={() => {
               setReady(true);
               setBuffering(false);
             }}
             onError={() => {
-              setFailed(true);
-              setBuffering(false);
+              if (activated) {
+                setFailed(true);
+                setBuffering(false);
+              }
             }}
             className={cn(
               'w-full object-contain block mx-auto transition-opacity duration-200',
               compact ? 'max-h-56' : 'max-h-[500px] sm:max-h-[540px]',
-              ready || poster ? 'opacity-100' : 'opacity-0',
+              activated && ready ? 'opacity-100' : poster ? 'opacity-100' : 'opacity-90',
               videoClassName
             )}
           />
-          {!failed && (buffering || (!ready && !poster)) && (
+
+          {!activated && (
+            <button
+              type="button"
+              onClick={handleActivate}
+              aria-label="Play video"
+              className="absolute inset-0 flex items-center justify-center bg-black/25 hover:bg-black/35 transition-colors cursor-pointer group"
+            >
+              <span
+                className={cn(
+                  'flex items-center justify-center rounded-full bg-black/65 text-white ring-2 ring-white/80 shadow-lg transition-transform group-hover:scale-105',
+                  compact ? 'size-11' : 'size-14'
+                )}
+              >
+                <Play className={cn('fill-current ml-0.5', compact ? 'size-5' : 'size-6')} />
+              </span>
+            </button>
+          )}
+
+          {activated && buffering && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35"
+              className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/30"
             >
-              <Loader2 className="size-7 text-white/85 animate-spin" />
+              <Loader2 className="size-7 text-white/90 animate-spin" />
             </div>
           )}
+
           {children}
         </>
       )}
