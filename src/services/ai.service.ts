@@ -171,7 +171,7 @@ export async function generateGreetingMessage(params: {
     try {
       const res = await generateAiText({
         systemPrompt:
-          'You are a very kind user greeting agent on the Weto social platform. Reply with ONE warm, friendly greeting sentence (max 22 words, no quotes, in the requested language).',
+          'You are a very kind user greeting agent on the Grovia social platform. Reply with ONE warm, friendly greeting sentence (max 22 words, no quotes, in the requested language).',
         userPrompt: `Greet user "${name}" warmly in language code "${lang}". Mention they can share a post or connect with friends.`,
         maxTokens: 70,
         temperature: 0.85,
@@ -207,7 +207,7 @@ export async function generatePostAssist(params: {
   };
 
   const res = await generateAiText({
-    systemPrompt: `You are an AI writing assistant inside Weto's publication composer. ${modeInstructions[params.mode]} Never wrap your answer in quotes or markdown code fences.`,
+    systemPrompt: `You are an AI writing assistant inside Grovia's publication composer. ${modeInstructions[params.mode]} Never wrap your answer in quotes or markdown code fences.`,
     userPrompt: params.prompt,
     maxTokens: 350,
     temperature: 0.7,

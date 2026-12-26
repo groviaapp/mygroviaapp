@@ -6,8 +6,8 @@ import { publicEnv } from '@/lib/env';
 
 export const metadata: Metadata = {
   title: {
-    default: 'Weto — Modern Social Platform',
-    template: '%s | Weto',
+    default: 'Grovia — Modern Social Platform',
+    template: '%s | Grovia',
   },
   description:
     'Connect, publish, trade on the Marketplace, find Jobs, message in real time, and monetize your community.',
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'Weto',
+    title: 'Grovia',
   },
   formatDetection: {
     telephone: false,

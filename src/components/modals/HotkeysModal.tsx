@@ -15,7 +15,7 @@ const SHORTCUTS = [
 
 export function HotkeysModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
-    <Modal open={open} onClose={onClose} title="Keyboard Shortcuts" description="Navigate Weto faster.">
+    <Modal open={open} onClose={onClose} title="Keyboard Shortcuts" description="Navigate Grovia faster.">
       <div className="divide-y divide-bord-pr">
         {SHORTCUTS.map((s) => (
           <div key={s.key} className="flex items-center justify-between py-2.5">

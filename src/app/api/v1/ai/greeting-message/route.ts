@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
 
     if (!authCtx?.user) {
       return apiSuccess({
-        message: 'Welcome to Weto — discover stories, conversations, and local listings.',
+        message: 'Welcome to Grovia — discover stories, conversations, and local listings.',
         provider: 'fallback',
         aiConfigured: false,
       });

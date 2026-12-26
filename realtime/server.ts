@@ -217,7 +217,7 @@ async function bootstrap() {
   });
 
   httpServer.listen(PORT, () => {
-    console.log(`[realtime] Weto Socket.IO listening on :${PORT}`);
+    console.log(`[realtime] Grovia Socket.IO listening on :${PORT}`);
   });
 }
 

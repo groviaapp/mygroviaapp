@@ -2140,7 +2140,7 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
       )
       .slice(0, 6)
     : [];
-  const appName = bootstrap?.config?.appName || 'Weto';
+  const appName = bootstrap?.config?.appName || 'Grovia';
   const logoSrc =
     theme === 'dark'
       ? bootstrap?.config?.logos?.dark || '/assets/logos/dark.png'

@@ -19,7 +19,7 @@ export const enDictionary = {
     loginTitle: 'Welcome back',
     loginSubtitle: 'Sign in to continue to your community',
     signupTitle: 'Create your account',
-    signupSubtitle: 'Join Weto and start sharing',
+    signupSubtitle: 'Join Grovia and start sharing',
     forgotTitle: 'Reset password',
     forgotSubtitle: 'Enter your email and we will send you a reset link',
     continueWithGoogle: 'Continue with Google',

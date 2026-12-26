@@ -15,7 +15,7 @@ interface AvatarPresetPickerProps {
 
 /**
  * Illustrated preset avatar selector modeled on Grupo Pro (`fns/form/site_users.php` `choose_avatar`),
- * styled cleanly with Weto design tokens.
+ * styled cleanly with Grovia design tokens.
  */
 export function AvatarPresetPicker({
   selectedUrl,

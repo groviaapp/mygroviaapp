@@ -153,7 +153,7 @@ export function SupportCreatorModal({
       open={open}
       onClose={onClose}
       title={`Support ${creatorName}`}
-      description="Back your favorite creator directly from your Weto Wallet."
+      description="Back your favorite creator directly from your Grovia Wallet."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {tipsEnabled && subsEnabled && (

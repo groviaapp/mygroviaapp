@@ -134,7 +134,7 @@ export interface AppSettingsMap {
 
 export const DEFAULT_SETTINGS: AppSettingsMap = {
   app: {
-    name: process.env.NEXT_PUBLIC_APP_NAME || 'Weto',
+    name: process.env.NEXT_PUBLIC_APP_NAME || 'Grovia',
     description: 'Modern social media sharing platform',
     keywords: 'social, community, marketplace, jobs',
     documentationUrl: 'https://docs.weto.app',
@@ -179,7 +179,7 @@ export const DEFAULT_SETTINGS: AppSettingsMap = {
   },
   wallet: {
     enabled: true,
-    name: 'Weto Wallet',
+    name: 'Grovia Wallet',
     aboutLink: '/document/help-center',
     walletNumberPrefix: 'W',
     cashoutMethods: ['PayPal', 'Bank Transfer', 'Stripe'],
@@ -249,7 +249,7 @@ export const DEFAULT_SETTINGS: AppSettingsMap = {
     username: process.env.SMTP_USER || '',
     password: process.env.SMTP_PASS || '',
     fromAddress: process.env.SMTP_FROM_ADDRESS || 'noreply@example.com',
-    fromName: process.env.SMTP_FROM_NAME || 'Weto',
+    fromName: process.env.SMTP_FROM_NAME || 'Grovia',
   },
   code: {
     headerCodeEnabled: false,

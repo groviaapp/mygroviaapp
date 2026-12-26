@@ -90,21 +90,21 @@ const STATIC_PAGES = [
     slug: 'terms',
     title: 'Terms of Service',
     contentByLocale: {
-      en: 'By accessing Weto, you agree to comply with applicable laws, community safety standards, and fair-use policies across publications, marketplace listings, job boards, and wallet transfers.',
+      en: 'By accessing Grovia, you agree to comply with applicable laws, community safety standards, and fair-use policies across publications, marketplace listings, job boards, and wallet transfers.',
     },
   },
   {
     slug: 'privacy',
     title: 'Privacy Policy',
     contentByLocale: {
-      en: 'Weto authenticates sessions securely using Firebase Authentication and stores uploaded media in Cloudflare R2. You can export, edit, or delete your account anytime in Settings.',
+      en: 'Grovia authenticates sessions securely using Firebase Authentication and stores uploaded media in Cloudflare R2. You can export, edit, or delete your account anytime in Settings.',
     },
   },
   {
     slug: 'cookies',
     title: 'Cookie Policy',
     contentByLocale: {
-      en: 'Weto uses essential HTTP-only authentication cookies (__session, cp_active_account) and local theme preferences to provide a fast and secure experience.',
+      en: 'Grovia uses essential HTTP-only authentication cookies (__session, cp_active_account) and local theme preferences to provide a fast and secure experience.',
     },
   },
   {
@@ -116,9 +116,9 @@ const STATIC_PAGES = [
   },
   {
     slug: 'about',
-    title: 'About Weto',
+    title: 'About Grovia',
     contentByLocale: {
-      en: 'Weto is a full-stack creator social platform featuring publications, 24h stories, messaging, Marketplace, Jobs Board, Business Portal, and monetized advertising.',
+      en: 'Grovia is a full-stack creator social platform featuring publications, 24h stories, messaging, Marketplace, Jobs Board, Business Portal, and monetized advertising.',
     },
   },
   {
@@ -183,7 +183,7 @@ async function main() {
 
   await Setting.updateOne(
     { group: 'app' },
-    { $setOnInsert: { group: 'app', payload: { name: 'Weto', defaultCurrency: 'NGN' } } },
+    { $setOnInsert: { group: 'app', payload: { name: 'Grovia', defaultCurrency: 'NGN' } } },
     { upsert: true }
   );
 
@@ -194,7 +194,7 @@ async function main() {
         group: 'wallet',
         payload: {
           enabled: true,
-          name: 'Weto Wallet',
+          name: 'Grovia Wallet',
           aboutLink: '/document/help-center',
           walletNumberPrefix: 'W',
           cashoutMethods: ['PayPal', 'Bank Transfer', 'Stripe'],
@@ -251,7 +251,7 @@ async function main() {
   const ngStats = await seedNigerianEcosystem();
 
   console.log(
-    `Weto seed completed cleanly. Seeded NG community -> users: ${ngStats.users}, posts: ${ngStats.posts}, products: ${ngStats.products}, jobs: ${ngStats.jobs}, media: ${ngStats.media}, stories: ${ngStats.stories}, ads: ${ngStats.ads}.`
+    `Grovia seed completed cleanly. Seeded NG community -> users: ${ngStats.users}, posts: ${ngStats.posts}, products: ${ngStats.products}, jobs: ${ngStats.jobs}, media: ${ngStats.media}, stories: ${ngStats.stories}, ads: ${ngStats.ads}.`
   );
   process.exit(0);
 }
@@ -753,7 +753,7 @@ async function seedNigerianEcosystem() {
       hashId: encodeId(900106),
       author: 'chidi_gadgetshub',
       content:
-        'Fresh workstation drop at Computer Village Ikeja! EcoFlow River 2 Pro solar kits, Gen 3 Starlink hardware, and clean M3 MacBook Pros are now live on Weto Marketplace with Naira (₦) pricing and Lagos same-day dispatch. #Ikeja #LagosBusiness #MarketplaceNG',
+        'Fresh workstation drop at Computer Village Ikeja! EcoFlow River 2 Pro solar kits, Gen 3 Starlink hardware, and clean M3 MacBook Pros are now live on Grovia Marketplace with Naira (₦) pricing and Lagos same-day dispatch. #Ikeja #LagosBusiness #MarketplaceNG',
       hashtags: ['Ikeja', 'LagosBusiness', 'MarketplaceNG'],
       location: 'Ikeja, Lagos',
       type: PostType.TEXT,
@@ -781,7 +781,7 @@ async function seedNigerianEcosystem() {
       hashId: encodeId(900108),
       author: 'nneka_hr',
       content:
-        'Hiring Alert for Nigerian Tech Talent: 6 verified NGN-salaried openings just went live on Weto Jobs — Senior Next.js Engineer in Yaba, Product Designer in Abuja, Cloud Engineer on VI, and remote Growth roles! #NaijaJobs #TechCareersNG #HiringNigeria',
+        'Hiring Alert for Nigerian Tech Talent: 6 verified NGN-salaried openings just went live on Grovia Jobs — Senior Next.js Engineer in Yaba, Product Designer in Abuja, Cloud Engineer on VI, and remote Growth roles! #NaijaJobs #TechCareersNG #HiringNigeria',
       hashtags: ['NaijaJobs', 'TechCareersNG', 'HiringNigeria'],
       location: 'Enugu, Nigeria',
       type: PostType.TEXT,
@@ -811,7 +811,7 @@ async function seedNigerianEcosystem() {
       author: 'kemi_adire',
       title: 'Abeokuta Indigo Vat-Dye Process Reel [Video]',
       content:
-        'Watch how our hand-dyed silk Adire takes shape in the Ibadan courtyard before heading straight to Weto Marketplace. #Adire #MadeInNigeria #ArtisanVideo',
+        'Watch how our hand-dyed silk Adire takes shape in the Ibadan courtyard before heading straight to Grovia Marketplace. #Adire #MadeInNigeria #ArtisanVideo',
       hashtags: ['Adire', 'MadeInNigeria', 'ArtisanVideo'],
       location: 'Ibadan, Oyo',
       type: PostType.VIDEO,

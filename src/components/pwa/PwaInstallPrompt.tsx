@@ -43,7 +43,7 @@ export function PwaInstallPrompt() {
   const pwaEnabled = bootstrap?.config?.pwaEnabled !== false;
   if (!pwaEnabled || isPwaInstalled) return null;
 
-  const appName = bootstrap?.config?.appName || 'Weto';
+  const appName = bootstrap?.config?.appName || 'Grovia';
   const showFloatingBanner = !dismissed && (canInstallPwa || isIosDevice);
 
   function handleDismiss() {

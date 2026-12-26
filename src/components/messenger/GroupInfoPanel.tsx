@@ -1004,7 +1004,7 @@ export function GroupInfoPanel({
                 </div>
               )}
               <p className="text-cap-l text-lab-sc">
-                Total earned: <span className="font-bold text-green-600">₦{Number(g?.revenueTotal || 0).toLocaleString()}</span> (credited straight to owner Weto Wallet).
+                Total earned: <span className="font-bold text-green-600">₦{Number(g?.revenueTotal || 0).toLocaleString()}</span> (credited straight to owner Grovia Wallet).
               </p>
             </div>
 

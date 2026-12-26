@@ -344,7 +344,7 @@ async function bootstrap() {
 
   await runMaintenanceSchedules().catch((e) => console.warn('[worker] Schedule error:', e));
 
-  console.log('[worker] Weto BullMQ worker listening');
+  console.log('[worker] Grovia BullMQ worker listening');
 
   process.on('SIGTERM', async () => {
     await Promise.all([mediaWorker.close(), maintenanceWorker.close()]);

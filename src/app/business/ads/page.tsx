@@ -253,7 +253,7 @@ export default function BusinessAdsPage() {
         {loading ? (
           <p className="text-center text-lab-sc py-8">Loading campaigns...</p>
         ) : visibleAds.length === 0 ? (
-          <EmptyState icon={Megaphone} title="No ad campaigns found" description="Launch your first campaign to reach Weto feeds." />
+          <EmptyState icon={Megaphone} title="No ad campaigns found" description="Launch your first campaign to reach Grovia feeds." />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {visibleAds.map((ad) => (

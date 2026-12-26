@@ -152,7 +152,7 @@ export default function BusinessMarketPage() {
         <EmptyState
           icon={ShoppingBag}
           title="No store listings yet"
-          description="Create your first product listing to sell on Weto Marketplace."
+          description="Create your first product listing to sell on Grovia Marketplace."
         />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

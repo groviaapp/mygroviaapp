@@ -46,7 +46,7 @@ function formatFirebaseAuthError(err: unknown): { title: string; description: st
   if (code === 'auth/operation-not-supported-in-this-environment') {
     return {
       title: 'Google Sign-In unavailable in PWA container',
-      description: 'Google popup/redirect is restricted in this standalone PWA. Please create an account using email & password, or open Weto in your mobile browser.',
+      description: 'Google popup/redirect is restricted in this standalone PWA. Please create an account using email & password, or open Grovia in your mobile browser.',
     };
   }
 
@@ -78,7 +78,7 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const redirectCheckedRef = useRef(false);
 
-  const appName = bootstrap?.config?.appName || 'Weto';
+  const appName = bootstrap?.config?.appName || 'Grovia';
 
   // If already authenticated, redirect to home immediately
   useEffect(() => {

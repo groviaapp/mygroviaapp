@@ -266,7 +266,7 @@ export function RightRail() {
         {/* Guest Auth CTA — never flash while initial auth bootstrap is loading */}
         {!user && !loading && (
           <div className="border border-bord-pr rounded-2xl p-4 space-y-3">
-            <h5 className="text-lab-pr2 font-semibold text-par-l">Join {bootstrap?.config?.appName || 'Weto'}</h5>
+            <h5 className="text-lab-pr2 font-semibold text-par-l">Join {bootstrap?.config?.appName || 'Grovia'}</h5>
             <p className="text-par-s text-lab-sc">
               Sign in or create an account to publish updates, message friends, and access Marketplace.
             </p>

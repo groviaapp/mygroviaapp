@@ -39,7 +39,7 @@ const serverEnvSchema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   SMTP_FROM_ADDRESS: z.string().default('noreply@example.com'),
-  SMTP_FROM_NAME: z.string().default('Weto'),
+  SMTP_FROM_NAME: z.string().default('Grovia'),
   ADMIN_ALERT_EMAIL: z.string().optional(),
   GIPHY_API_KEY: z.string().optional(),
   IPINFO_TOKEN: z.string().optional(),
@@ -91,7 +91,7 @@ const defaultRealtimeUrl = process.env.NEXT_PUBLIC_REALTIME_URL?.trim()
   || (process.env.NODE_ENV === 'development' ? 'http://localhost:4000' : '');
 
 export const publicEnv = {
-  appName: process.env.NEXT_PUBLIC_APP_NAME || 'Weto',
+  appName: process.env.NEXT_PUBLIC_APP_NAME || 'Grovia',
   appUrl: defaultAppUrl.replace(/\/+$/, ''),
   appVersion: process.env.NEXT_PUBLIC_APP_VERSION || '2.1.0',
   defaultLocale: process.env.NEXT_PUBLIC_DEFAULT_LOCALE || 'en',

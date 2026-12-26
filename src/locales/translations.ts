@@ -36,7 +36,7 @@ export const frDictionary = mergeDictionary(enDictionary, {
     loginTitle: 'Bon retour',
     loginSubtitle: 'Connectez-vous pour rejoindre votre communauté',
     signupTitle: 'Créer un compte',
-    signupSubtitle: 'Rejoignez Weto et commencez à partager',
+    signupSubtitle: 'Rejoignez Grovia et commencez à partager',
     forgotTitle: 'Réinitialiser le mot de passe',
     continueWithGoogle: 'Continuer avec Google',
     email: 'Adresse e-mail',

@@ -88,33 +88,33 @@ export const DEFAULT_STATIC_PAGES: Array<{
 }> = [
   {
     slug: 'about',
-    title: 'About Weto',
+    title: 'About Grovia',
     content:
-      'Weto is a modern social networking, real-time messaging, marketplace, job board, business portal, and creator platform.\n\nBuilt for fast communication, rich media sharing, transparent creator monetization, and community-driven discovery.',
+      'Grovia is a modern social networking, real-time messaging, marketplace, job board, business portal, and creator platform.\n\nBuilt for fast communication, rich media sharing, transparent creator monetization, and community-driven discovery.',
   },
   {
     slug: 'help-center',
     title: 'Help Center',
     content:
-      'Welcome to the Weto Help Center.\n\nFind guidance on managing your account settings, publishing posts and stories, using real-time messaging, topping up and transferring with Weto Wallet, and staying safe on the platform.\n\nFor technical documentation, visit https://docs.weto.app.',
+      'Welcome to the Grovia Help Center.\n\nFind guidance on managing your account settings, publishing posts and stories, using real-time messaging, topping up and transferring with Grovia Wallet, and staying safe on the platform.\n\nFor technical documentation, visit https://docs.weto.app.',
   },
   {
     slug: 'terms-of-use',
     title: 'Terms of Use',
     content:
-      'Welcome to Weto. By accessing or using our services, you agree to abide by these Terms of Use and our Community & Verification Rules.\n\nYou retain ownership of content you publish while granting Weto the license necessary to host, display, and deliver it across the platform. Automated scraping, fraud, impersonation, and illegal marketplace activity are strictly prohibited.',
+      'Welcome to Grovia. By accessing or using our services, you agree to abide by these Terms of Use and our Community & Verification Rules.\n\nYou retain ownership of content you publish while granting Grovia the license necessary to host, display, and deliver it across the platform. Automated scraping, fraud, impersonation, and illegal marketplace activity are strictly prohibited.',
   },
   {
     slug: 'privacy-policy',
     title: 'Privacy Policy',
     content:
-      'Weto respects your privacy and gives you granular control over your personal data.\n\nAuthentication is secured using encrypted HTTP-only session cookies and Firebase Authentication, while media uploads are stored securely via configured object storage (Cloudflare R2). You can customize profile visibility, online status, and security preferences anytime in Account Settings.',
+      'Grovia respects your privacy and gives you granular control over your personal data.\n\nAuthentication is secured using encrypted HTTP-only session cookies and Firebase Authentication, while media uploads are stored securely via configured object storage (Cloudflare R2). You can customize profile visibility, online status, and security preferences anytime in Account Settings.',
   },
   {
     slug: 'cookies-policy',
     title: 'Cookies Policy',
     content:
-      'Weto uses strictly necessary HTTP-only cookies (__session and account switch state) to keep you authenticated securely, alongside local storage preferences for your selected Light/Dark theme and interface language.',
+      'Grovia uses strictly necessary HTTP-only cookies (__session and account switch state) to keep you authenticated securely, alongside local storage preferences for your selected Light/Dark theme and interface language.',
   },
   {
     slug: 'verification-rules',
@@ -132,7 +132,7 @@ export const DEFAULT_STATIC_PAGES: Array<{
     slug: 'become-author',
     title: 'Become an Author',
     content:
-      'Authors on Weto unlock creator publishing tools, marketplace storefronts, job postings, and promotional campaigns.\n\nComplete your profile details, review the verification rules, and submit an authorship request from Account Settings.',
+      'Authors on Grovia unlock creator publishing tools, marketplace storefronts, job postings, and promotional campaigns.\n\nComplete your profile details, review the verification rules, and submit an authorship request from Account Settings.',
   },
 ];
 

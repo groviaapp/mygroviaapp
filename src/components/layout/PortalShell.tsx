@@ -144,7 +144,7 @@ export function PortalShell({
         <div className="shrink-0 bg-bg-pr/95 backdrop-blur-sm pl-6 pr-6 pt-5 pb-4 border-b border-bord-tr/60 flex items-center justify-between">
           <Link href={homeHref} className="flex items-center gap-2 min-w-0" onClick={onSelect}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="h-5 w-auto object-contain shrink-0" src={logoSrc} alt="Weto" />
+            <img className="h-5 w-auto object-contain shrink-0" src={logoSrc} alt="Grovia" />
             <span className="font-bold text-lab-pr text-par-l truncate">{portalTitle}</span>
           </Link>
           {mobileMenuOpen && (
@@ -263,7 +263,7 @@ export function PortalShell({
                 Terms of Use
               </Link>
             </div>
-            <p className="text-cap-s text-lab-tr mt-2">&copy; {new Date().getFullYear()} Weto</p>
+            <p className="text-cap-s text-lab-tr mt-2">&copy; {new Date().getFullYear()} Grovia</p>
           </div>
         </div>
       </div>
@@ -301,7 +301,7 @@ export function PortalShell({
             </button>
             <Link href={homeHref} className="flex items-center gap-2 min-w-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img className="h-5 w-auto object-contain shrink-0" src={logoSrc} alt="Weto" />
+              <img className="h-5 w-auto object-contain shrink-0" src={logoSrc} alt="Grovia" />
               <span className="font-bold text-lab-pr text-par-s truncate">
                 {resolvedHeading || portalTitle}
               </span>
@@ -392,7 +392,7 @@ export function PortalShell({
       {portal === 'admin' && (
         <div className="hidden md:flex fixed bg-bg-pr border-t border-bord-tr bottom-0 right-0 left-72 px-8 h-6 items-center z-20">
           <span className="block text-lab-sc text-cap-s">
-            You are viewing the Weto administrator control panel.
+            You are viewing the Grovia administrator control panel.
           </span>
         </div>
       )}

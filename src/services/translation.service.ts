@@ -221,7 +221,7 @@ export async function sendSms(to: string, message: string): Promise<{ sent: bool
       body: JSON.stringify({
         api_key: process.env.VONAGE_API_KEY,
         api_secret: process.env.VONAGE_API_SECRET,
-        from: process.env.VONAGE_FROM || 'Weto',
+        from: process.env.VONAGE_FROM || 'Grovia',
         to,
         text: message,
       }),

@@ -1832,8 +1832,8 @@ export async function POST(req: NextRequest) {
     } else if (action === 'mail.test') {
       const res = await sendEmail({
         to: String(payload.to || admin.email),
-        subject: 'Weto SMTP Test',
-        html: '<p>Your Weto SMTP configuration is working properly.</p>',
+        subject: 'Grovia SMTP Test',
+        html: '<p>Your Grovia SMTP configuration is working properly.</p>',
       });
       return apiSuccess(res);
     } else if (action === 'announcement.broadcast') {

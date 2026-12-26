@@ -319,7 +319,7 @@ export function AccountManagerPanel({
         </div>
 
         <div className="rounded-xl border border-bord-pr bg-fill-qt p-3.5 text-cap-l text-lab-sc">
-          Enter the username or email of an existing standalone Weto account, then verify its
+          Enter the username or email of an existing standalone Grovia account, then verify its
           password to link it with your master profile for instant switching.
         </div>
 
@@ -664,7 +664,7 @@ export function AccountSwitcherModal({
         <div className="flex items-center gap-2 rounded-xl bg-fill-qt p-3 text-cap-l text-lab-sc">
           <UserCheck className="h-4 w-4 text-brand-900 shrink-0" />
           <span>
-            Switch between linked identities instantly or link another Weto account using its
+            Switch between linked identities instantly or link another Grovia account using its
             credentials.
           </span>
         </div>

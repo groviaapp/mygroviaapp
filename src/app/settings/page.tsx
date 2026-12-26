@@ -665,7 +665,7 @@ export default function SettingsPage() {
                         Linked Accounts &amp; Quick Switch
                       </p>
                       <p className="text-cap-l text-lab-sc">
-                        Link existing Weto accounts or create a sub-profile to switch identities in one click.
+                        Link existing Grovia accounts or create a sub-profile to switch identities in one click.
                       </p>
                     </div>
                   </div>

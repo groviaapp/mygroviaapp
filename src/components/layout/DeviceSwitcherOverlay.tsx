@@ -54,7 +54,7 @@ export function DeviceSwitcherOverlay() {
   if (!promptTarget) return null;
 
   const isSwitchingToMobile = promptTarget === 'mobile';
-  const appName = bootstrap?.config?.appName || 'Weto';
+  const appName = bootstrap?.config?.appName || 'Grovia';
   const logoSrc =
     theme === 'dark'
       ? bootstrap?.config?.logos?.dark || '/assets/logos/dark.png'

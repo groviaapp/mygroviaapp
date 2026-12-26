@@ -1,4 +1,4 @@
-const CACHE_NAME = 'weto-pwa-v7';
+const CACHE_NAME = 'grovia-pwa-v8';
 const MEDIA_CACHE_NAME = 'weto-media-cache-v1';
 const PRECACHE_ASSETS = [
   '/pwa/manifest.json',
@@ -90,7 +90,7 @@ self.addEventListener('push', (event) => {
     }
   }
 
-  const title = payload.title || payload.notification?.title || 'Weto';
+  const title = payload.title || payload.notification?.title || 'Grovia';
   const body = payload.body || payload.message || payload.notification?.body || 'New notification';
   const data = payload.data || payload;
   const chatId = data.chatId || payload.chatId;

@@ -465,7 +465,7 @@ export function TicTacToeArena() {
   const { success, error, info } = useToast();
 
   const appLogoSrc = bootstrap?.config?.logos?.dark || '/assets/logos/dark.png';
-  const appName = bootstrap?.config?.appName || 'Weto';
+  const appName = bootstrap?.config?.appName || 'Grovia';
 
   // Navigation & catalog state
   const [view, setView] = useState<ScreenView>('home');

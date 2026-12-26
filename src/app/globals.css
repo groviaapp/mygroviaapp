@@ -7,8 +7,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ============================================================================
- * Weto Design System Tokens
- * Faithfully synced with Weto/Source/resources/css/themes/
+ * Grovia Design System Tokens
+ * Faithfully synced with Grovia/Source/resources/css/themes/
  * ============================================================================ */
 @theme {
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;

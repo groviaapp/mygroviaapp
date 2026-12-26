@@ -46,12 +46,12 @@ export default function LinkAccountPage() {
   return (
     <AuthShell
       heading="Switch or link accounts"
-      subheading="Manage your connected Weto profiles or connect Google sign-in for one-click authentication."
+      subheading="Manage your connected Grovia profiles or connect Google sign-in for one-click authentication."
     >
       <div className="space-y-6">
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-par-m font-bold text-lab-pr">Linked Weto Profiles</h2>
+            <h2 className="text-par-m font-bold text-lab-pr">Linked Grovia Profiles</h2>
             <Link
               href="/settings"
               className="inline-flex items-center gap-1 text-cap-l font-semibold text-lab-sc hover:text-lab-pr"

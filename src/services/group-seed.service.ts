@@ -29,7 +29,7 @@ export const DEFAULT_COMMUNITY_GROUPS = [
     inviteCode: 'WETO-GENERAL',
     name: 'General Lounge',
     description:
-      'Welcome to the official Weto community room. Introduce yourself, meet creators, and start live audio/video hangouts.',
+      'Welcome to the official Grovia community room. Introduce yourself, meet creators, and start live audio/video hangouts.',
     category: 'General',
     avatar: '/assets/avatars/presets/avatar-h2mjRO.png',
     isPinned: true,

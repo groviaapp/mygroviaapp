@@ -34,7 +34,7 @@ export default function OnboardingStepPage() {
   const { user, loading: appLoading, refreshBootstrap, bootstrap } = useApp();
   const { error, success } = useToast();
 
-  const appName = bootstrap?.config?.appName || 'Weto';
+  const appName = bootstrap?.config?.appName || 'Grovia';
 
   const currentStep: OnboardingStep = STEPS.includes(params.step as OnboardingStep)
     ? (params.step as OnboardingStep)

@@ -23,7 +23,7 @@ export function AuthShell({
       ? bootstrap?.config?.logos?.dark || '/assets/logos/dark.png'
       : bootstrap?.config?.logos?.light || '/assets/logos/light.png';
 
-  const appName = bootstrap?.config?.appName || 'Weto';
+  const appName = bootstrap?.config?.appName || 'Grovia';
   const availableLocales = (
     bootstrap?.locales && bootstrap.locales.length > 0
       ? bootstrap.locales.map((l) => ({

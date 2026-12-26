@@ -216,7 +216,7 @@ const ADMIN_TAB_META: Record<
   },
   verification: {
     title: 'Identity Verification',
-    subtitle: 'Configure verification service rules and manage verified user badges across Weto.',
+    subtitle: 'Configure verification service rules and manage verified user badges across Grovia.',
   },
   payments: {
     title: 'Payments & Wallets',
@@ -462,13 +462,13 @@ function AdminDashboardContent() {
   const isAdmin = user?.role === 'root' || user?.role === 'admin' || user?.role === 'moderator';
   const defaultCurrency = overview?.defaultCurrency || bootstrap?.config?.defaultCurrency || 'NGN';
   const activeMeta = ADMIN_TAB_META[activeTab] || {
-    title: 'Weto Admin Control Panel',
+    title: 'Grovia Admin Control Panel',
     subtitle: 'Complete moderation, CRUD management, financial ledger, media storage, and platform config.',
   };
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
-      document.title = `${activeMeta.title} · Weto Admin`;
+      document.title = `${activeMeta.title} · Grovia Admin`;
     }
   }, [activeMeta.title]);
 
@@ -906,7 +906,7 @@ function AdminDashboardContent() {
         <div className="pb-4 border-b border-bord-pr flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-cap-s font-semibold uppercase tracking-wide text-lab-tr">
-              Weto Admin Panel · {ADMIN_TABS.find((t) => t.key === activeTab)?.label || activeTab}
+              Grovia Admin Panel · {ADMIN_TABS.find((t) => t.key === activeTab)?.label || activeTab}
             </p>
             <h1 className="text-title-2 font-bold text-lab-pr mt-0.5">{activeMeta.title}</h1>
             <p className="text-par-n text-lab-sc mt-1">{activeMeta.subtitle}</p>

@@ -4,7 +4,7 @@ export async function GET() {
   const spec = {
     openapi: '3.1.0',
     info: {
-      title: 'Weto Next.js REST API',
+      title: 'Grovia Next.js REST API',
       version: '2.1.0',
       description:
         'Full-stack social media platform API powered by Next.js App Router, MongoDB Atlas, Firebase Auth, Cloudflare R2, FCM, and Socket.IO.',

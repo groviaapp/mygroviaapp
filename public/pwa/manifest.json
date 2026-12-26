@@ -1,7 +1,7 @@
 {
   "id": "weto-app",
-  "name": "Weto",
-  "short_name": "Weto",
+  "name": "Grovia",
+  "short_name": "Grovia",
   "description": "Modern Social Media Sharing Platform",
   "start_url": "/",
   "scope": "/",

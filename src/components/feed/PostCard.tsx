@@ -490,7 +490,7 @@ export function PostCard({
   function handleShare() {
     const url = `${window.location.origin}/publication/${post.hashId}`;
     if (navigator.share) {
-      navigator.share({ title: post.title || 'Weto Post', url }).catch(() => undefined);
+      navigator.share({ title: post.title || 'Grovia Post', url }).catch(() => undefined);
     } else {
       navigator.clipboard.writeText(url).then(() => success('Link copied to clipboard'));
     }

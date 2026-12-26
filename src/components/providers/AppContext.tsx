@@ -768,7 +768,7 @@ export function AppProvider({
   const dispatchRealtimePayload = useCallback(
     (data: Record<string, unknown>, fallbackTitle?: string, fallbackBody?: string) => {
       const eventType = String(data.type || data.lastEventType || '');
-      const title = String(data.title || fallbackTitle || 'Weto');
+      const title = String(data.title || fallbackTitle || 'Grovia');
       const body = String(data.message || fallbackBody || '');
       const chatId = data.chatId ? String(data.chatId) : undefined;
       const inActiveChat =
@@ -827,7 +827,7 @@ export function AppProvider({
       }));
 
       // When minimized or backgrounded, trigger native pop notification!
-      showNativeAppNotification(title || 'Weto Notification', {
+      showNativeAppNotification(title || 'Grovia Notification', {
         body: body || 'You have a new update',
         icon: '/pwa/icons/192x192.png',
         badge: '/assets/logos/favicon.png',

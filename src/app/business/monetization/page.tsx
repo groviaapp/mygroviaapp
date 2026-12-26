@@ -190,7 +190,7 @@ export default function BusinessMonetizationPage() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <BusinessPortalHeader
           title="Community Monetization"
-          subtitle="Earn recurring community memberships and fan tips directly into your Weto Wallet."
+          subtitle="Earn recurring community memberships and fan tips directly into your Grovia Wallet."
         />
         <Link href="/business/wallet">
           <Button variant="outline">

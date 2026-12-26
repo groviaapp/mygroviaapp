@@ -1,4 +1,4 @@
-# Weto — Modern Social Networking & Creator Platform
+# Grovia — Modern Social Networking & Creator Platform
 
 Full-stack **Next.js 16 (App Router)** social networking, real-time messaging, stories, marketplace, job board, creator wallet, and administration platform powered by **MongoDB Atlas**, **Firebase Authentication & Firestore**, **Cloudflare R2**, and **Socket.IO / BullMQ**.
 

@@ -107,7 +107,7 @@ export function AppShell({
 
   const features = bootstrap?.config?.features;
   const isAdmin = user?.role === 'root' || user?.role === 'admin' || user?.role === 'moderator';
-  const appName = bootstrap?.config?.appName || 'Weto';
+  const appName = bootstrap?.config?.appName || 'Grovia';
 
   // Guard onboarding status: enforce completing onboarding before accessing main app
   useEffect(() => {

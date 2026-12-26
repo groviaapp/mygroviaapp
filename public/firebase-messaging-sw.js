@@ -22,7 +22,7 @@ if (apiKey && projectId && messagingSenderId && appId) {
 
   messaging.onBackgroundMessage((payload) => {
     const data = payload.data || {};
-    const title = payload.notification?.title || data.title || 'Weto';
+    const title = payload.notification?.title || data.title || 'Grovia';
     const body = payload.notification?.body || data.message || '';
 
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
