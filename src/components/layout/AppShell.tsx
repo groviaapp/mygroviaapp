@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -137,12 +137,37 @@ export function AppShell({
       setSwitcherOpen(true);
     }
   }
+  const moreRoutePrefixes = [
+    '/admin',
+    '/pages',
+    '/groups',
+    '/events',
+    '/people',
+    '/dating',
+    '/reels',
+    '/live-stream',
+    '/albums',
+    '/movies',
+    '/games',
+    '/blogs',
+    '/forums',
+    '/courses',
+    '/pro',
+    '/funding',
+    '/offers',
+    '/gifts',
+    '/affiliates',
+    '/marketplace/orders',
+    '/business',
+    '/new/story',
+    '/support',
+  ];
+  const isMoreRouteActive = moreRoutePrefixes.some((prefix) => pathname.startsWith(prefix));
   const [hotkeysOpen, setHotkeysOpen] = useState(false);
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [moreExpanded, setMoreExpanded] = useState(() => isMoreRouteActive);
   const [mobileCreateOpen, setMobileCreateOpen] = useState(false);
   const [mobileHeaderMenuOpen, setMobileHeaderMenuOpen] = useState(false);
   const keyboardOpen = useVirtualKeyboard();
-  const moreRef = useRef<HTMLDivElement>(null);
 
   const features = bootstrap?.config?.features;
   const isAdmin = user?.role === 'root' || user?.role === 'admin' || user?.role === 'moderator';
@@ -160,17 +185,13 @@ export function AppShell({
     }
   }, [user, loading, pathname, router]);
 
-  // Close More dropdown on outside click matching commit 21781b3
+  // Auto-expand sidebar More section when visiting any route inside More (matches Social-Node _sidebar.ejs)
   useEffect(() => {
-    if (!moreMenuOpen) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (moreRef.current && !moreRef.current.contains(e.target as Node)) {
-        setMoreMenuOpen(false);
-      }
-    };
-    document.addEventListener('click', onDocClick);
-    return () => document.removeEventListener('click', onDocClick);
-  }, [moreMenuOpen]);
+    if (isMoreRouteActive) {
+      setMoreExpanded(true);
+    }
+  }, [isMoreRouteActive]);
+  const isMoreOpen = moreExpanded;
 
   // Global keyboard shortcuts matching ColibriPlus hotkeys
   useEffect(() => {
@@ -514,346 +535,223 @@ export function AppShell({
                       );
                     })}
 
-                    {/* More Dropdown */}
-                    <div ref={moreRef} className="relative w-full">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setMoreMenuOpen((o) => !o);
-                        }}
-                        className="block w-full text-left cursor-pointer group"
-                      >
-                        <div
-                          className={cn(
-                            'inline-flex max-w-full items-center gap-5 pl-3 pr-5 py-2.5 rounded-full transition-colors duration-150',
-                            moreMenuOpen
-                              ? 'bg-fill-qt/80 text-lab-pr font-bold'
-                              : 'text-lab-pr2 font-normal group-hover:bg-fill-qt/60 group-hover:text-lab-pr'
-                          )}
-                        >
-                          <span className="size-[26px] shrink-0 flex items-center justify-center">
-                            <MoreHorizontal className="size-[26px] transition-transform duration-150 group-hover:scale-105 text-lab-pr2 stroke-[1.85]" />
-                          </span>
-                          <span className="text-[20px] leading-6 tracking-[-0.01em]">More</span>
-                        </div>
-                      </button>
+                    {/* Inline Expandable More Section matching Social-Node Nova (_sidebar.ejs) */}
+                    {(() => {
+                      const moreLinks = [
+                        isAdmin && { href: '/admin', label: dict.nav.admin, icon: ShieldCheck },
+                        features?.pages !== false && { href: '/pages', label: 'Pages', icon: Flag },
+                        features?.groups !== false && { href: '/groups', label: 'Groups', icon: UsersRound },
+                        features?.events !== false && { href: '/events', label: 'Events', icon: Calendar },
+                        { href: '/people', label: 'People', icon: Users },
+                        features?.dating !== false && { href: '/dating', label: 'Dating', icon: Heart },
+                        features?.reels !== false && { href: '/reels', label: 'Reels', icon: Film },
+                        features?.liveStreaming !== false && { href: '/live-stream', label: 'Live Streams', icon: Radio },
+                        features?.albums !== false && { href: '/albums', label: 'Photo Albums', icon: Images },
+                        features?.movies !== false && { href: '/movies', label: 'Movies', icon: Clapperboard },
+                        features?.games !== false && { href: '/games/directory', label: 'Games Arcade', icon: Gamepad2 },
+                        features?.blogs !== false && { href: '/blogs', label: 'Blogs', icon: BookOpen },
+                        features?.forums !== false && { href: '/forums', label: 'Forums', icon: MessageSquare },
+                        features?.courses !== false && { href: '/courses', label: 'Courses', icon: GraduationCap },
+                        features?.pro !== false && { href: '/pro', label: 'Grovia Pro', icon: Crown },
+                        features?.funding !== false && { href: '/funding', label: 'Crowdfunding', icon: HeartHandshake },
+                        features?.offers !== false && { href: '/offers', label: 'Deals & Offers', icon: Tag },
+                        features?.gifts !== false && { href: '/gifts', label: 'Gifts & Merits', icon: Gift },
+                        features?.affiliates !== false && { href: '/affiliates', label: 'Affiliates', icon: Share2 },
+                        features?.marketplace !== false && user && { href: '/marketplace/orders', label: 'Orders & Reviews', icon: Package },
+                        user && features?.businessAccounts !== false && { href: '/business', label: dict.nav.business, icon: Building2 },
+                        user && { href: '/new/story', label: 'Create story', icon: PlusSquare },
+                        features?.support !== false && { href: '/support', label: 'Help & Support', icon: LifeBuoy },
+                      ].filter(Boolean) as Array<{
+                        href: string;
+                        label: string;
+                        icon: React.ComponentType<{ className?: string }>;
+                      }>;
 
-                      {moreMenuOpen && (
-                        <div
-                          onClick={() => setMoreMenuOpen(false)}
-                          className="absolute bottom-full mb-2 left-0 py-2 max-h-[75vh] overflow-y-auto hidden-scroll min-w-60 w-64 divide-y divide-fill-sc rounded-2xl backdrop-blur-xs bg-bg-pr/95 shadow-2xl border border-bord-tr z-50 animate-in fade-in zoom-in-95 duration-100"
-                        >
-                          {isAdmin && (
-                            <div className="py-1">
-                              <Link
-                                href="/admin"
-                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <ShieldCheck className="size-4.5 text-lab-sc shrink-0" />
-                                <span>{dict.nav.admin}</span>
-                              </Link>
-                            </div>
-                          )}
+                      return (
+                        <div className="w-full">
+                          <div
+                            id="site-nav-more"
+                            aria-hidden={!isMoreOpen}
+                            className={cn(
+                              'grid transition-[grid-template-rows,opacity] duration-300 ease-out',
+                              isMoreOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                            )}
+                          >
+                            <div className="overflow-hidden flex flex-col items-start gap-0.5">
+                              {moreLinks.map((mItem) => {
+                                const MIcon = mItem.icon;
+                                const isActive = pathname.startsWith(mItem.href);
+                                return (
+                                  <Link
+                                    key={mItem.href}
+                                    href={mItem.href}
+                                    tabIndex={isMoreOpen ? 0 : -1}
+                                    className="block w-full group"
+                                  >
+                                    <div
+                                      className={cn(
+                                        'inline-flex max-w-full items-center gap-5 pl-3 pr-5 py-2.5 rounded-full transition-colors duration-150',
+                                        isActive
+                                          ? 'text-lab-pr font-bold group-hover:bg-fill-qt/70'
+                                          : 'text-lab-pr2 font-normal group-hover:bg-fill-qt/60 group-hover:text-lab-pr'
+                                      )}
+                                    >
+                                      <span className="size-[26px] shrink-0 flex items-center justify-center">
+                                        <MIcon
+                                          className={cn(
+                                            'size-[26px] transition-transform duration-150 group-hover:scale-105',
+                                            isActive
+                                              ? 'text-lab-pr stroke-[2.35]'
+                                              : 'text-lab-pr2 stroke-[1.85]'
+                                          )}
+                                        />
+                                      </span>
+                                      <span className="text-[20px] leading-6 tracking-[-0.01em] truncate">
+                                        {mItem.label}
+                                      </span>
+                                    </div>
+                                  </Link>
+                                );
+                              })}
 
-                          {/* Community */}
-                          <div className="py-1.5">
-                            <p className="px-3.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-lab-tr">
-                              Community
-                            </p>
-                            {features?.pages !== false && (
-                              <Link
-                                href="/pages"
-                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Flag className="size-4 text-lab-sc shrink-0" />
-                                <span>Pages</span>
-                              </Link>
-                            )}
-                            {features?.groups !== false && (
-                              <Link
-                                href="/groups"
-                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <UsersRound className="size-4 text-lab-sc shrink-0" />
-                                <span>Groups</span>
-                              </Link>
-                            )}
-                            {features?.events !== false && (
-                              <Link
-                                href="/events"
-                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Calendar className="size-4 text-lab-sc shrink-0" />
-                                <span>Events</span>
-                              </Link>
-                            )}
-                            <Link
-                              href="/people"
-                              className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                            >
-                              <Users className="size-4 text-lab-sc shrink-0" />
-                              <span>People</span>
-                            </Link>
-                            {features?.dating !== false && (
-                              <Link
-                                href="/dating"
-                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Heart className="size-4 text-lab-sc shrink-0" />
-                                <span>Dating</span>
-                              </Link>
-                            )}
-                          </div>
+                              <div className="my-1.5 w-full border-t border-bord-tr/70" role="separator" />
 
-                          {/* Media & Entertainment */}
-                          <div className="py-1.5">
-                            <p className="px-3.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-lab-tr">
-                              Media &amp; Play
-                            </p>
-                            {features?.reels !== false && (
-                              <Link
-                                href="/reels"
-                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              <button
+                                type="button"
+                                tabIndex={isMoreOpen ? 0 : -1}
+                                onClick={toggleTheme}
+                                className="block w-full text-left cursor-pointer group"
                               >
-                                <Film className="size-4 text-lab-sc shrink-0" />
-                                <span>Reels</span>
-                              </Link>
-                            )}
-                            {features?.liveStreaming !== false && (
-                              <Link
-                                href="/live-stream"
-                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Radio className="size-4 text-lab-sc shrink-0" />
-                                <span>Live Streams</span>
-                              </Link>
-                            )}
-                            {features?.albums !== false && (
-                              <Link
-                                href="/albums"
-                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Images className="size-4 text-lab-sc shrink-0" />
-                                <span>Photo Albums</span>
-                              </Link>
-                            )}
-                            {features?.movies !== false && (
-                              <Link
-                                href="/movies"
-                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Clapperboard className="size-4 text-lab-sc shrink-0" />
-                                <span>Movies</span>
-                              </Link>
-                            )}
-                            {features?.games !== false && (
-                              <Link
-                                href="/games/directory"
-                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Gamepad2 className="size-4 text-lab-sc shrink-0" />
-                                <span>Games Arcade</span>
-                              </Link>
-                            )}
-                          </div>
+                                <div className="inline-flex max-w-full items-center gap-5 pl-3 pr-5 py-2.5 rounded-full text-lab-pr2 font-normal group-hover:bg-fill-qt/60 group-hover:text-lab-pr transition-colors duration-150">
+                                  <span className="size-[26px] shrink-0 flex items-center justify-center">
+                                    {theme === 'dark' ? (
+                                      <Sun className="size-[26px] transition-transform duration-150 group-hover:scale-105 text-lab-pr2 stroke-[1.85]" />
+                                    ) : (
+                                      <Moon className="size-[26px] transition-transform duration-150 group-hover:scale-105 text-lab-pr2 stroke-[1.85]" />
+                                    )}
+                                  </span>
+                                  <span className="text-[20px] leading-6 tracking-[-0.01em] truncate">
+                                    {theme === 'dark' ? 'Light theme' : 'Dark theme'}
+                                  </span>
+                                </div>
+                              </button>
 
-                          {/* Knowledge */}
-                          <div className="py-1.5">
-                            <p className="px-3.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-lab-tr">
-                              Knowledge
-                            </p>
-                            {features?.blogs !== false && (
-                              <Link
-                                href="/blogs"
-                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              <button
+                                type="button"
+                                tabIndex={isMoreOpen ? 0 : -1}
+                                onClick={() => setHotkeysOpen(true)}
+                                className="block w-full text-left cursor-pointer group"
                               >
-                                <BookOpen className="size-4 text-lab-sc shrink-0" />
-                                <span>Blogs</span>
-                              </Link>
-                            )}
-                            {features?.forums !== false && (
-                              <Link
-                                href="/forums"
-                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <MessageSquare className="size-4 text-lab-sc shrink-0" />
-                                <span>Forums</span>
-                              </Link>
-                            )}
-                            {features?.courses !== false && (
-                              <Link
-                                href="/courses"
-                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <GraduationCap className="size-4 text-lab-sc shrink-0" />
-                                <span>Courses</span>
-                              </Link>
-                            )}
-                          </div>
+                                <div className="inline-flex max-w-full items-center gap-5 pl-3 pr-5 py-2.5 rounded-full text-lab-pr2 font-normal group-hover:bg-fill-qt/60 group-hover:text-lab-pr transition-colors duration-150">
+                                  <span className="size-[26px] shrink-0 flex items-center justify-center">
+                                    <Keyboard className="size-[26px] transition-transform duration-150 group-hover:scale-105 text-lab-pr2 stroke-[1.85]" />
+                                  </span>
+                                  <span className="text-[20px] leading-6 tracking-[-0.01em] truncate">
+                                    Shortcuts
+                                  </span>
+                                </div>
+                              </button>
 
-                          {/* Monetization & Deals */}
-                          <div className="py-1.5">
-                            <p className="px-3.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-lab-tr">
-                              Monetization &amp; Deals
-                            </p>
-                            {features?.pro !== false && (
-                              <Link
-                                href="/pro"
-                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Crown className="size-4 text-lab-sc shrink-0" />
-                                <span>Grovia Pro</span>
-                              </Link>
-                            )}
-                            {features?.funding !== false && (
-                              <Link
-                                href="/funding"
-                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <HeartHandshake className="size-4 text-lab-sc shrink-0" />
-                                <span>Crowdfunding</span>
-                              </Link>
-                            )}
-                            {features?.offers !== false && (
-                              <Link
-                                href="/offers"
-                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Tag className="size-4 text-lab-sc shrink-0" />
-                                <span>Deals &amp; Offers</span>
-                              </Link>
-                            )}
-                            {features?.gifts !== false && (
-                              <Link
-                                href="/gifts"
-                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Gift className="size-4 text-lab-sc shrink-0" />
-                                <span>Gifts &amp; Merits</span>
-                              </Link>
-                            )}
-                            {features?.affiliates !== false && (
-                              <Link
-                                href="/affiliates"
-                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Share2 className="size-4 text-lab-sc shrink-0" />
-                                <span>Affiliates</span>
-                              </Link>
-                            )}
-                            {features?.marketplace !== false && user && (
-                              <Link
-                                href="/marketplace/orders"
-                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Package className="size-4 text-lab-sc shrink-0" />
-                                <span>Orders &amp; Reviews</span>
-                              </Link>
-                            )}
-                          </div>
-
-                          <div className="py-1">
-                            {user && features?.businessAccounts !== false && (
-                              <Link
-                                href="/business"
-                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Building2 className="size-4.5 text-lab-sc shrink-0" />
-                                <span>{dict.nav.business}</span>
-                              </Link>
-                            )}
-                            {user && (
-                              <Link
-                                href="/new/story"
-                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <PlusSquare className="size-4.5 text-lab-sc shrink-0" />
-                                <span>Create story</span>
-                              </Link>
-                            )}
-                            {features?.support !== false && (
-                              <Link
-                                href="/support"
-                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <LifeBuoy className="size-4.5 text-lab-sc shrink-0" />
-                                <span>Help &amp; Support</span>
-                              </Link>
-                            )}
-                          </div>
-
-                          <div className="py-1">
-                            <button
-                              type="button"
-                              onClick={toggleTheme}
-                              className="w-full flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt cursor-pointer transition-colors"
-                            >
-                              {theme === 'dark' ? (
-                                <Sun className="size-4.5 text-lab-sc shrink-0" />
-                              ) : (
-                                <Moon className="size-4.5 text-lab-sc shrink-0" />
+                              {bootstrap?.config?.pwaEnabled !== false && !isPwaInstalled && (
+                                <button
+                                  type="button"
+                                  tabIndex={isMoreOpen ? 0 : -1}
+                                  onClick={() => void promptPwaInstall()}
+                                  className="block w-full text-left cursor-pointer group"
+                                >
+                                  <div className="inline-flex max-w-full items-center gap-5 pl-3 pr-5 py-2.5 rounded-full text-brand-900 font-semibold group-hover:bg-fill-qt/60 transition-colors duration-150">
+                                    <span className="size-[26px] shrink-0 flex items-center justify-center">
+                                      <Download className="size-[26px] transition-transform duration-150 group-hover:scale-105 stroke-[1.95]" />
+                                    </span>
+                                    <span className="text-[20px] leading-6 tracking-[-0.01em] truncate">
+                                      Install app
+                                    </span>
+                                  </div>
+                                </button>
                               )}
-                              <span>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setHotkeysOpen(true)}
-                              className="w-full flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt cursor-pointer transition-colors"
-                            >
-                              <Keyboard className="size-4.5 text-lab-sc shrink-0" />
-                              <span>Keyboard shortcuts</span>
-                            </button>
-                            {bootstrap?.config?.pwaEnabled !== false && !isPwaInstalled && (
-                              <button
-                                type="button"
-                                onClick={() => void promptPwaInstall()}
-                                className="w-full flex items-center gap-3 px-3.5 py-2.5 text-par-n text-brand-900 font-semibold hover:bg-fill-qt cursor-pointer transition-colors"
-                              >
-                                <Download className="size-4.5 shrink-0" />
-                                <span>Install app</span>
-                              </button>
-                            )}
-                            {user && bootstrap?.previousAccount && (
-                              <button
-                                type="button"
-                                disabled={switchingBack}
-                                onClick={handleQuickSwitchBack}
-                                className="w-full flex items-center gap-3 px-3.5 py-2.5 text-par-n text-brand-900 font-semibold hover:bg-fill-qt cursor-pointer disabled:opacity-60 transition-colors"
-                              >
-                                <RotateCcw className="size-4.5 shrink-0" />
-                                <span className="truncate">
-                                  Switch back to @{bootstrap.previousAccount.username}
-                                </span>
-                              </button>
-                            )}
-                            {user && (
-                              <button
-                                type="button"
-                                onClick={() => setSwitcherOpen(true)}
-                                className="w-full flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt cursor-pointer transition-colors"
-                              >
-                                <Users className="size-4.5 text-lab-sc shrink-0" />
-                                <span>Switch account</span>
-                              </button>
-                            )}
+
+                              {user && bootstrap?.previousAccount && (
+                                <button
+                                  type="button"
+                                  tabIndex={isMoreOpen ? 0 : -1}
+                                  disabled={switchingBack}
+                                  onClick={handleQuickSwitchBack}
+                                  className="block w-full text-left cursor-pointer disabled:opacity-60 group"
+                                >
+                                  <div className="inline-flex max-w-full items-center gap-5 pl-3 pr-5 py-2.5 rounded-full text-brand-900 font-semibold group-hover:bg-fill-qt/60 transition-colors duration-150">
+                                    <span className="size-[26px] shrink-0 flex items-center justify-center">
+                                      <RotateCcw className="size-[26px] transition-transform duration-150 group-hover:scale-105 stroke-[1.95]" />
+                                    </span>
+                                    <span className="text-[20px] leading-6 tracking-[-0.01em] truncate">
+                                      @{bootstrap.previousAccount.username}
+                                    </span>
+                                  </div>
+                                </button>
+                              )}
+
+                              {user && (
+                                <button
+                                  type="button"
+                                  tabIndex={isMoreOpen ? 0 : -1}
+                                  onClick={() => setSwitcherOpen(true)}
+                                  className="block w-full text-left cursor-pointer group"
+                                >
+                                  <div className="inline-flex max-w-full items-center gap-5 pl-3 pr-5 py-2.5 rounded-full text-lab-pr2 font-normal group-hover:bg-fill-qt/60 group-hover:text-lab-pr transition-colors duration-150">
+                                    <span className="size-[26px] shrink-0 flex items-center justify-center">
+                                      <Users className="size-[26px] transition-transform duration-150 group-hover:scale-105 text-lab-pr2 stroke-[1.85]" />
+                                    </span>
+                                    <span className="text-[20px] leading-6 tracking-[-0.01em] truncate">
+                                      Switch account
+                                    </span>
+                                  </div>
+                                </button>
+                              )}
+
+                              {user && (
+                                <button
+                                  type="button"
+                                  tabIndex={isMoreOpen ? 0 : -1}
+                                  onClick={logout}
+                                  className="block w-full text-left cursor-pointer group"
+                                >
+                                  <div className="inline-flex max-w-full items-center gap-5 pl-3 pr-5 py-2.5 rounded-full text-red-900 font-normal group-hover:bg-fill-qt/60 transition-colors duration-150">
+                                    <span className="size-[26px] shrink-0 flex items-center justify-center">
+                                      <LogOut className="size-[26px] transition-transform duration-150 group-hover:scale-105 stroke-[1.85]" />
+                                    </span>
+                                    <span className="text-[20px] leading-6 tracking-[-0.01em] truncate">
+                                      Log out
+                                    </span>
+                                  </div>
+                                </button>
+                              )}
+                            </div>
                           </div>
 
-                          {user && (
-                            <div className="py-1">
-                              <button
-                                type="button"
-                                onClick={logout}
-                                className="w-full flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-red-900 hover:bg-fill-qt cursor-pointer transition-colors"
-                              >
-                                <LogOut className="size-4.5 shrink-0" />
-                                <span>Log out</span>
-                              </button>
+                          {/* Social-Node Style See More / See Less Toggle Button */}
+                          <button
+                            type="button"
+                            aria-controls="site-nav-more"
+                            aria-expanded={isMoreOpen}
+                            onClick={() => setMoreExpanded((o) => !o)}
+                            className="block w-full text-left cursor-pointer group"
+                          >
+                            <div className="inline-flex max-w-full items-center gap-5 pl-3 pr-5 py-2.5 rounded-full text-lab-pr2 font-normal group-hover:bg-fill-qt/60 group-hover:text-lab-pr transition-colors duration-150">
+                              <span className="size-[26px] shrink-0 rounded-full bg-fill-qt flex items-center justify-center">
+                                <ChevronDown
+                                  className={cn(
+                                    'size-4 text-lab-pr2 transition-transform duration-300',
+                                    isMoreOpen && 'rotate-180'
+                                  )}
+                                />
+                              </span>
+                              <span className="text-[20px] leading-6 tracking-[-0.01em]">
+                                {isMoreOpen ? 'See Less' : 'See More'}
+                              </span>
                             </div>
-                          )}
+                          </button>
                         </div>
-                      )}
-                    </div>
+                      );
+                    })()}
                   </nav>
                 </div>
 
