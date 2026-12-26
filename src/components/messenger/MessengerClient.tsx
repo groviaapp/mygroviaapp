@@ -24,10 +24,12 @@ import {
   Forward,
   Heart,
   Image as ImageIcon,
+  Inbox,
   Info,
   Languages,
   Lock,
   LogOut,
+  Mail,
   MapPin,
   MessageCircle,
   MessageSquareOff,
@@ -43,6 +45,7 @@ import {
   Send,
   Settings,
   Smile,
+  SquarePen,
   Trash2,
   Users,
   Video,
@@ -410,6 +413,7 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
     (activeChatId ? messengerInboxCache?.chats.find((c) => c.id === activeChatId) || null : null);
 
   const [tab, setTab] = useState<'chats' | 'groups' | 'discover' | 'invites' | 'archive'>('chats');
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const [searchQ, setSearchQ] = useState('');
   const [chats, setChats] = useState<ChatSummary[]>(() => messengerInboxCache?.chats || []);
   const [discoverGroups, setDiscoverGroups] = useState<DiscoverGroupItem[]>([]);
@@ -2126,7 +2130,9 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
   const myParticipantRole = activeChat?.participants?.find((p) => String(p.user._id) === user.id)?.role;
   const isArchivedChat =
     activeChat?.isArchived !== undefined ? Boolean(activeChat.isArchived) : Boolean(tab === 'archive');
-  const visibleChats = tab === 'groups' ? chats.filter((c) => c.type === 'group') : chats;
+  const visibleChats = (tab === 'groups' ? chats.filter((c) => c.type === 'group') : chats).filter(
+    (c) => (tab === 'chats' && unreadOnly ? c.unreadCount > 0 : true)
+  );
   const typingNames = typingUsers.map((t) => t.firstName || `@${t.username}`).join(', ');
   const isGroupMuted = Boolean(activeChat?.type === 'group' && activeChat.isMuted);
   const isReadOnlyRoom = Boolean(
@@ -2179,14 +2185,19 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
 
   const renderMessageBody = (
     m: ChatMessage,
-    variant: 'desktop' | 'mobile-mine' | 'mobile-other'
+    variant: 'desktop' | 'mobile-mine' | 'mobile-other',
+    isCompacted = false
   ) => {
-    void variant;
+    const isMine = variant === 'mobile-mine';
     if (m.isDeleted) {
       return (
-        <div className="flex mt-1">
-          <p className="text-lab-sc text-par-m leading-snug">This message was deleted.</p>
-        </div>
+        <span
+          className={cn(
+            'inline-block rounded-2xl px-3.5 py-2 text-par-s italic border border-bord-pr/70 bg-bg-pr/80 text-lab-sc'
+          )}
+        >
+          This message was deleted.
+        </span>
       );
     }
 
@@ -2198,7 +2209,7 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
             ? 'Started an audio call'
             : m.content || 'Call update';
       return (
-        <div className="inline-flex items-center gap-1.5 rounded-full bg-fill-qt border border-bord-card px-3.5 py-1 text-cap-l font-medium text-lab-sc">
+        <div className="inline-flex items-center gap-1.5 rounded-full bg-fill-qt border border-bord-pr px-3.5 py-1 text-cap-l font-medium text-lab-sc">
           {m.content === 'user_initiated_video_call' ? (
             <Video className="size-3.5 text-brand-900 shrink-0" />
           ) : (
@@ -2210,7 +2221,7 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
     }
 
     const mediaUrl = m.media?.publicUrl || m.media?.url;
-    const boxClass = 'bg-fill-fv border border-bord-card text-lab-pr';
+    const cardClass = 'bg-bg-pr border border-bord-pr text-lab-pr shadow-2xs';
 
     const totalPollVotes = m.poll
       ? m.poll.options.reduce((sum, opt) => sum + (opt.voterIds?.length || 0), 0)
@@ -2219,9 +2230,9 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
     return (
       <>
         {m.forwardedFromId && (
-          <div className="flex items-center gap-1 text-[11.5px] font-medium text-brand-900 dark:text-emerald-400 mb-1 select-none">
+          <div className="flex items-center gap-1 text-[11px] font-medium text-lab-sc px-1 select-none">
             <Forward className="size-3 shrink-0" />
-            <span>Forwarded message</span>
+            <span>Forwarded</span>
           </div>
         )}
 
@@ -2242,13 +2253,13 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
           <div
             className={cn(
               'rounded-2xl border p-3 space-y-2 w-full max-w-full text-left',
-              middleFullScreen ? 'sm:w-96 md:w-[420px]' : 'sm:w-80',
-              boxClass
+              middleFullScreen ? 'sm:w-96 md:w-[400px]' : 'sm:w-72',
+              cardClass
             )}
           >
             <div className="flex items-start gap-2">
               <BarChart2 className="h-4 w-4 text-brand-900 shrink-0 mt-0.5" />
-              <p className="text-par-n font-bold text-lab-pr leading-snug">{m.poll.question}</p>
+              <p className="text-par-s font-bold text-lab-pr leading-snug">{m.poll.question}</p>
             </div>
             <div className="space-y-1.5">
               {m.poll.options.map((opt) => {
@@ -2266,7 +2277,7 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                       'relative w-full overflow-hidden rounded-xl border px-3 py-2 text-left transition-colors cursor-pointer',
                       voted
                         ? 'border-brand-900 bg-brand-900/10'
-                        : 'border-bord-card bg-bg-pr/70 hover:bg-fill-fv'
+                        : 'border-bord-pr bg-fill-qt/50 hover:bg-fill-qt'
                     )}
                   >
                     <div
@@ -2285,7 +2296,7 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                 );
               })}
             </div>
-            <div className="flex items-center justify-between pt-1">
+            <div className="flex items-center justify-between pt-0.5">
               <p className="text-[11px] text-lab-sc">
                 {totalPollVotes} {totalPollVotes === 1 ? 'vote' : 'votes'} · Tap an option to vote
               </p>
@@ -2294,35 +2305,33 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
         )}
 
         {m.type === 'location' && m.location && (
-          <div className="space-y-1">
-            <a
-              href={`https://www.google.com/maps?q=${encodeURIComponent(`${m.location.lat},${m.location.lng}`)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={cn(
-                'flex items-center gap-2.5 rounded-xl px-3 py-2.5 border transition-opacity hover:opacity-90 w-full max-w-full min-w-0',
-                middleFullScreen ? 'sm:w-96 md:w-[420px]' : 'sm:w-72',
-                boxClass
-              )}
-            >
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-900/15 text-brand-900">
-                <MapPin className="h-4 w-4" />
-              </div>
-              <div className="min-w-0 flex-1 text-left">
-                <p className="text-cap-l font-semibold text-lab-pr truncate">Shared Location</p>
-                <p className="text-[11px] text-lab-sc truncate">
-                  {m.location.label || `${m.location.lat.toFixed(4)}, ${m.location.lng.toFixed(4)}`}
-                </p>
-              </div>
-              <ExternalLink className="h-3.5 w-3.5 shrink-0 text-lab-sc" />
-            </a>
-          </div>
+          <a
+            href={`https://www.google.com/maps?q=${encodeURIComponent(`${m.location.lat},${m.location.lng}`)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={cn(
+              'flex items-center gap-2.5 rounded-2xl px-3 py-2.5 transition-colors hover:bg-fill-qt w-full max-w-full min-w-0',
+              middleFullScreen ? 'sm:w-80' : 'sm:w-64',
+              cardClass
+            )}
+          >
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-900/12 text-brand-900">
+              <MapPin className="h-4 w-4" />
+            </div>
+            <div className="min-w-0 flex-1 text-left">
+              <p className="text-cap-l font-semibold text-lab-pr truncate">Shared Location</p>
+              <p className="text-[11px] text-lab-sc truncate">
+                {m.location.label || `${m.location.lat.toFixed(4)}, ${m.location.lng.toFixed(4)}`}
+              </p>
+            </div>
+            <ExternalLink className="h-3.5 w-3.5 shrink-0 text-lab-sc" />
+          </a>
         )}
 
         {mediaUrl && (
           <>
             {(m.type === 'image' || m.type === 'gif') && (
-              <div className="relative inline-block max-w-full rounded-xl overflow-hidden border border-black/[0.06] dark:border-white/[0.08]">
+              <div className="relative inline-block max-w-full rounded-2xl overflow-hidden border border-bord-pr/70 bg-fill-qt">
                 <button
                   type="button"
                   onClick={() => setLightboxImageUrl(mediaUrl)}
@@ -2335,10 +2344,12 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                     loading="lazy"
                     decoding="async"
                     className={cn(
-                      'max-w-full object-cover',
-                      middleFullScreen
-                        ? 'max-h-80 sm:max-h-96 md:max-h-[440px]'
-                        : 'max-h-72 sm:max-h-80'
+                      'block max-w-full object-cover',
+                      m.type === 'gif'
+                        ? 'max-h-60 w-60'
+                        : middleFullScreen
+                          ? 'max-h-80 sm:max-h-96'
+                          : 'max-h-72 sm:max-h-80'
                     )}
                   />
                 </button>
@@ -2347,31 +2358,24 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
             )}
 
             {(m.type === 'video' || m.type === 'video_circle') && (
-              <div className="relative inline-block max-w-full rounded-xl overflow-hidden">
+              <div className="relative inline-block max-w-full rounded-2xl overflow-hidden bg-black border border-bord-pr/70">
                 <video
                   src={mediaUrl}
                   controls
                   playsInline
                   className={cn(
-                    'rounded-xl max-w-full bg-black border border-bord-card',
-                    middleFullScreen
-                      ? 'max-h-80 sm:max-h-96 md:max-h-[440px]'
-                      : 'max-h-72 sm:max-h-80'
+                    'block max-w-full',
+                    middleFullScreen ? 'max-h-80 sm:max-h-96' : 'max-h-72 sm:max-h-80'
                   )}
                 />
               </div>
             )}
 
             {m.type === 'audio' && (
-              <div
-                className={cn(
-                  'space-y-1 max-w-full',
-                  middleFullScreen ? 'w-[240px] sm:w-[320px] md:w-[360px]' : 'w-[210px] sm:w-[260px]'
-                )}
-              >
+              <div className="w-64 sm:w-72 max-w-full rounded-2xl border border-bord-pr bg-bg-pr p-2 shadow-2xs space-y-1">
                 <audio src={mediaUrl} controls className="w-full h-9 max-w-full" />
                 {m.media?.durationSeconds ? (
-                  <p className="text-[11px] text-lab-sc">
+                  <p className="text-[11px] text-lab-sc px-1">
                     Voice note · {Math.floor(m.media.durationSeconds / 60)}:
                     {String(Math.floor(m.media.durationSeconds % 60)).padStart(2, '0')}
                   </p>
@@ -2384,76 +2388,89 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
               m.type !== 'video' &&
               m.type !== 'video_circle' &&
               m.type !== 'audio' && (
-                <div className="space-y-1">
-                  <a
-                    href={mediaUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    download={m.media?.filename}
-                    className={cn(
-                      'flex items-center gap-2.5 rounded-xl px-3 py-2 border text-cap-l transition-opacity hover:opacity-90 w-full max-w-full min-w-0 overflow-hidden',
-                      middleFullScreen ? 'md:max-w-md lg:max-w-lg' : 'md:max-w-sm',
-                      boxClass
-                    )}
-                  >
-                    <FileDown className="h-4 w-4 shrink-0 text-lab-sc" />
-                    <div className="min-w-0 flex-1">
-                      <p className="font-semibold truncate">{m.media?.filename || 'Download attachment'}</p>
-                      {m.media?.sizeBytes ? (
-                        <p className="text-[10px] text-lab-sc">{(m.media.sizeBytes / 1024).toFixed(1)} KB</p>
-                      ) : null}
-                    </div>
-                  </a>
-                </div>
+                <a
+                  href={mediaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  download={m.media?.filename}
+                  className={cn(
+                    'flex items-center gap-2.5 rounded-2xl px-3 py-2.5 text-cap-l transition-colors hover:bg-fill-qt w-64 max-w-full min-w-0 overflow-hidden',
+                    cardClass
+                  )}
+                >
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-900/10 text-brand-900">
+                    <FileDown className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0 flex-1 text-left">
+                    <p className="font-semibold text-lab-pr truncate">
+                      {m.media?.filename || 'Download attachment'}
+                    </p>
+                    {m.media?.sizeBytes ? (
+                      <p className="text-[11px] text-lab-sc">{(m.media.sizeBytes / 1024).toFixed(1)} KB</p>
+                    ) : null}
+                  </div>
+                </a>
               )}
           </>
         )}
 
         {m.content && (
-          <div className="space-y-1 min-w-0 max-w-full">
+          <div
+            className={cn(
+              'inline-block max-w-full break-words [overflow-wrap:anywhere] rounded-2xl px-3.5 py-2 text-par-s leading-relaxed',
+              isMine
+                ? cn(
+                    'bg-brand-900 text-white rounded-br-md',
+                    isCompacted && 'rounded-tr-md'
+                  )
+                : cn(
+                    'border border-bord-pr/80 bg-bg-pr text-lab-pr rounded-bl-md shadow-2xs',
+                    isCompacted && 'rounded-tl-md'
+                  )
+            )}
+            dir="auto"
+          >
             {msgTranslations[m.id] && (
               <button
                 type="button"
                 onClick={() => setMsgTranslations((prev) => ({ ...prev, [m.id]: null }))}
-                className="text-cap-l font-medium text-brand-900 hover:underline cursor-pointer block leading-none my-1"
+                className={cn(
+                  'text-[11px] font-semibold hover:underline cursor-pointer block leading-none mb-1',
+                  isMine ? 'text-white/85' : 'text-brand-900'
+                )}
               >
-                Show untranslated
+                Show original
               </button>
             )}
-            <p className="text-par-l leading-snug font-medium text-lab-pr2 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-              {msgTranslations[m.id] || m.content}
-            </p>
+            <span className="whitespace-pre-wrap">{msgTranslations[m.id] || m.content}</span>
           </div>
         )}
 
         {m.linkSnapshot?.url && (
-          <div className="space-y-1">
-            <a
-              href={m.linkSnapshot.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={cn(
-                'block rounded-xl p-2.5 border text-left transition-opacity hover:opacity-90 w-full max-w-full min-w-0 overflow-hidden',
-                middleFullScreen ? 'md:max-w-lg lg:max-w-xl' : 'md:max-w-md',
-                boxClass
-              )}
-            >
-              <div className="flex items-center justify-between gap-2 text-cap-s text-lab-sc min-w-0">
-                <span className="truncate">{m.linkSnapshot.domain || m.linkSnapshot.url}</span>
-                <ExternalLink className="h-3 w-3 shrink-0" />
-              </div>
-              {m.linkSnapshot.title && (
-                <p className="text-cap-l font-semibold text-lab-pr mt-0.5 line-clamp-1 [overflow-wrap:anywhere]">
-                  {m.linkSnapshot.title}
-                </p>
-              )}
-              {m.linkSnapshot.description && (
-                <p className="text-cap-s text-lab-sc mt-0.5 line-clamp-2 [overflow-wrap:anywhere]">
-                  {m.linkSnapshot.description}
-                </p>
-              )}
-            </a>
-          </div>
+          <a
+            href={m.linkSnapshot.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={cn(
+              'block rounded-2xl p-2.5 text-left transition-colors hover:bg-fill-qt w-64 sm:w-72 max-w-full min-w-0 overflow-hidden',
+              cardClass
+            )}
+          >
+            <div className="flex items-center justify-between gap-2 text-[11px] text-lab-sc min-w-0">
+              <span className="truncate">{m.linkSnapshot.domain || m.linkSnapshot.url}</span>
+              <ExternalLink className="h-3 w-3 shrink-0" />
+            </div>
+            {m.linkSnapshot.title && (
+              <p className="text-cap-l font-semibold text-lab-pr mt-0.5 line-clamp-1 [overflow-wrap:anywhere]">
+                {m.linkSnapshot.title}
+              </p>
+            )}
+            {m.linkSnapshot.description && (
+              <p className="text-cap-s text-lab-sc mt-0.5 line-clamp-2 [overflow-wrap:anywhere]">
+                {m.linkSnapshot.description}
+              </p>
+            )}
+          </a>
         )}
 
         {m.contextRef?.title && (() => {
@@ -2462,37 +2479,33 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
               ? `/marketplace/product/${encodeURIComponent(m.contextRef.hashId || m.contextRef.id)}`
               : '/jobs';
           return (
-            <div className="space-y-1">
-              <Link
-                href={refHref}
-                className={cn(
-                  'flex items-center gap-2.5 rounded-xl p-2 border transition-opacity hover:opacity-90 w-full max-w-full min-w-0 overflow-hidden text-left',
-                  middleFullScreen ? 'md:max-w-lg lg:max-w-xl' : 'md:max-w-md',
-                  boxClass
-                )}
-              >
-                {m.contextRef.imageUrl ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
-                    src={m.contextRef.imageUrl}
-                    alt={m.contextRef.title}
-                    loading="lazy"
-                    decoding="async"
-                    className="size-11 rounded-lg object-cover shrink-0 bg-fill-qt"
-                  />
+            <Link
+              href={refHref}
+              className={cn(
+                'flex items-center gap-3 rounded-2xl p-1.5 transition-colors hover:bg-fill-qt w-64 max-w-full min-w-0 overflow-hidden text-left',
+                cardClass
+              )}
+            >
+              {m.contextRef.imageUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={m.contextRef.imageUrl}
+                  alt={m.contextRef.title}
+                  loading="lazy"
+                  decoding="async"
+                  className="size-14 rounded-xl object-cover shrink-0 bg-fill-qt"
+                />
+              ) : null}
+              <div className="min-w-0 flex-1 pr-2 overflow-hidden">
+                <p className="text-[11px] uppercase tracking-wide font-semibold text-lab-sc truncate">
+                  {m.contextRef.kind === 'product' ? 'Product' : 'Job'}
+                </p>
+                <p className="text-par-s font-semibold text-lab-pr truncate">{m.contextRef.title}</p>
+                {m.contextRef.priceLabel ? (
+                  <p className="text-cap-s font-semibold text-brand-900 truncate">{m.contextRef.priceLabel}</p>
                 ) : null}
-                <div className="min-w-0 flex-1 overflow-hidden">
-                  <p className="text-[11px] uppercase tracking-wide font-semibold text-lab-sc truncate">
-                    {m.contextRef.kind === 'product' ? 'Marketplace Product' : 'Job Listing'}
-                  </p>
-                  <p className="text-cap-l font-semibold text-lab-pr truncate">{m.contextRef.title}</p>
-                  {m.contextRef.priceLabel ? (
-                    <p className="text-cap-s font-semibold text-brand-900 truncate">{m.contextRef.priceLabel}</p>
-                  ) : null}
-                </div>
-                <ExternalLink className="h-3.5 w-3.5 text-lab-sc shrink-0" />
-              </Link>
-            </div>
+              </div>
+            </Link>
           );
         })()}
       </>
@@ -2638,35 +2651,38 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
           activeChatId || middleFullScreen ? (middleFullScreen ? 'hidden' : 'hidden md:flex') : 'flex'
         )}
       >
-        {/* Sidebar Title (PHP PageTitle.vue + SidebarContainer mt-top-offset parity, matching Notifications safe-area spacing) */}
+        {/* Sidebar Header (Nova messages.ejs layout + Grovia safe-area spacing matching Notifications) */}
         <div className="shrink-0 pt-safe px-safe">
-          <div className="px-4 py-3 md:pt-5 md:pb-3 flex items-center justify-between gap-2 leading-none">
-            <div className="flex gap-2 items-center leading-none min-w-0">
+          <div className="flex flex-col gap-3 px-4 pt-4 pb-3">
+            <div className="flex items-center gap-1.5">
               <Link
                 href="/"
-                className="shrink-0 p-1.5 -ml-1.5 md:p-0 md:ml-0 rounded-full text-lab-pr hover:bg-fill-tr md:hover:bg-transparent md:hover:opacity-80 transition-all cursor-pointer"
+                className="shrink-0 size-9 -ml-1.5 rounded-full inline-flex items-center justify-center text-lab-pr hover:bg-fill-qt transition-colors cursor-pointer"
                 title="Back to Home"
                 aria-label="Back to Home"
               >
-                <ArrowLeft className="h-5 w-5 md:size-[22px]" strokeWidth={1.9} />
+                <ArrowLeft className="size-5" strokeWidth={1.9} />
               </Link>
-              <h1 className="text-title-3 2xl:text-title-2 font-bold text-lab-pr2 leading-tight truncate">
+              <h1 className="min-w-0 grow text-title-3 font-bold tracking-tight text-lab-pr truncate">
                 {tab === 'archive'
                   ? 'Archived'
                   : tab === 'discover'
                     ? 'Discover'
                     : 'Messages'}
               </h1>
-            </div>
-            <div className="md:hidden flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={() => setTab(tab === 'archive' ? 'chats' : 'archive')}
-                title={tab === 'archive' ? 'Inbox' : 'Archived chats'}
-                aria-label={tab === 'archive' ? 'Inbox' : 'Archived chats'}
+                onClick={() => {
+                  setUnreadOnly(false);
+                  setTab(tab === 'archive' ? 'chats' : 'archive');
+                }}
+                title={tab === 'archive' ? 'Back to Inbox' : 'Archived chats'}
+                aria-label={tab === 'archive' ? 'Back to Inbox' : 'Archived chats'}
                 className={cn(
-                  'inline-flex items-center justify-center size-9 rounded-xl cursor-pointer transition-colors',
-                  tab === 'archive' ? 'bg-fill-sc text-lab-pr' : 'bg-fill-qt text-lab-pr hover:bg-fill-sc'
+                  'md:hidden size-9 rounded-full inline-flex items-center justify-center cursor-pointer transition-colors shrink-0',
+                  tab === 'archive'
+                    ? 'bg-brand-900/12 text-brand-900'
+                    : 'text-lab-sc hover:bg-fill-qt hover:text-brand-900'
                 )}
               >
                 <Archive className="size-[18px]" />
@@ -2674,89 +2690,142 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
               <button
                 type="button"
                 onClick={() => setNewChatOpen(true)}
-                title="New conversation"
-                aria-label="New conversation"
-                className="inline-flex items-center justify-center size-9 rounded-xl bg-fill-qt text-lab-pr hover:bg-fill-sc cursor-pointer"
+                title="New Message"
+                aria-label="New Message"
+                className="size-10 rounded-full inline-flex items-center justify-center text-lab-sc hover:bg-fill-qt hover:text-brand-900 transition-colors cursor-pointer shrink-0"
               >
-                <Plus className="size-5" />
+                <SquarePen className="size-5" />
               </button>
             </div>
-          </div>
-        </div>
 
-        {/* ContentTabs (100% PHP ContentTabs.vue + TabsItem.vue underline parity) */}
-        {tab !== 'archive' ? (
-          <div className="border-b border-b-bord-card mb-4 shrink-0">
-            <div className="grid grid-cols-4">
-              {(
-                [
-                  { key: 'chats', label: 'Chats' },
-                  { key: 'groups', label: 'Groups' },
-                  { key: 'discover', label: 'Discover' },
-                  { key: 'invites', label: inviteCount > 0 ? `Requests (${inviteCount})` : 'Requests' },
-                ] as const
-              ).map((item) => {
-                const active = tab === item.key;
-                return (
+            {/* Nova Rounded-Full Search Bar */}
+            {tab !== 'invites' && (
+              <label className="relative flex h-10 w-full items-center rounded-full border border-bord-pr bg-fill-qt/55 px-3.5 transition-colors focus-within:border-brand-900/50 focus-within:bg-bg-pr">
+                <Search className="size-4 shrink-0 text-lab-tr mr-2" aria-hidden="true" />
+                <input
+                  type="search"
+                  value={searchQ}
+                  onChange={(e) => setSearchQ(e.target.value)}
+                  placeholder="Search"
+                  aria-label="Search messages"
+                  autoComplete="off"
+                  className="min-w-0 grow bg-transparent text-par-s text-lab-pr placeholder:text-lab-sc outline-hidden"
+                />
+                {searchQ ? (
                   <button
-                    key={item.key}
                     type="button"
-                    onClick={() => setTab(item.key)}
-                    className={cn(
-                      'cursor-pointer w-full flex-1 text-center overflow-hidden truncate leading-4 text-par-m px-2 py-4 transition-colors relative',
-                      active
-                        ? "after:content-[''] after:absolute after:-bottom-px after:left-0 after:w-full after:h-0.5 after:bg-lab-pr"
-                        : 'hover:bg-fill-fv/60'
-                    )}
+                    onClick={() => setSearchQ('')}
+                    aria-label="Clear search"
+                    className="ml-1 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-fill-pr text-lab-tr hover:text-lab-pr cursor-pointer"
                   >
-                    <span className={cn('font-semibold', active ? 'text-lab-pr2' : 'text-lab-sc')}>
-                      {item.label}
-                    </span>
+                    <X className="size-3" />
                   </button>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-          <div className="border-b border-b-bord-card mb-4 px-4 pb-3 flex items-center justify-between shrink-0">
-            <span className="text-par-s text-lab-sc">Archived conversations</span>
-            <button
-              type="button"
-              onClick={() => setTab('chats')}
-              className="text-par-s font-semibold text-brand-900 hover:underline cursor-pointer"
-            >
-              Back to Inbox
-            </button>
-          </div>
-        )}
+                ) : null}
+              </label>
+            )}
 
-        {/* QuickSearch (100% PHP QuickSearch.vue parity) */}
-        {tab !== 'invites' && (
-          <div className="px-4 mb-4 shrink-0">
-            <div className="block bg-fill-qt overflow-hidden rounded-xl relative">
-              <div className="z-10 absolute left-3 top-0 bottom-0 inline-flex items-center justify-center pointer-events-none">
-                <Search className="size-[18px] text-lab-tr" />
-              </div>
-              <input
-                type="text"
-                value={searchQ}
-                onChange={(e) => setSearchQ(e.target.value)}
-                placeholder="Search"
-                className="block w-full bg-transparent placeholder-shown:text-center outline-hidden text-par-m text-lab-pr placeholder:text-lab-sc px-10 h-10"
-              />
-              {searchQ ? (
+            {/* Nova Filter Pills (All / Unread / Groups / Discover / Requests) */}
+            {tab !== 'archive' ? (
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Message filters">
                 <button
                   type="button"
-                  onClick={() => setSearchQ('')}
-                  aria-label="Clear search"
-                  className="inline-flex items-center justify-center cursor-pointer outline-hidden bg-fill-pr text-lab-tr rounded-full size-6 absolute top-2 right-2"
+                  aria-pressed={tab === 'chats' && !unreadOnly}
+                  onClick={() => {
+                    setTab('chats');
+                    setUnreadOnly(false);
+                  }}
+                  className={cn(
+                    'inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-cap-l font-medium transition-colors cursor-pointer',
+                    tab === 'chats' && !unreadOnly
+                      ? 'bg-brand-900 text-white'
+                      : 'bg-fill-qt text-lab-sc hover:bg-fill-sc hover:text-lab-pr'
+                  )}
                 >
-                  <X className="size-3.5 text-lab-tr" />
+                  <Inbox className="size-3.5" aria-hidden="true" />
+                  <span>All</span>
                 </button>
-              ) : null}
-            </div>
+                <button
+                  type="button"
+                  aria-pressed={tab === 'chats' && unreadOnly}
+                  onClick={() => {
+                    setTab('chats');
+                    setUnreadOnly(true);
+                  }}
+                  className={cn(
+                    'inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-cap-l font-medium transition-colors cursor-pointer',
+                    tab === 'chats' && unreadOnly
+                      ? 'bg-brand-900 text-white'
+                      : 'bg-fill-qt text-lab-sc hover:bg-fill-sc hover:text-lab-pr'
+                  )}
+                >
+                  <Mail className="size-3.5" aria-hidden="true" />
+                  <span>Unread</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={tab === 'groups'}
+                  onClick={() => {
+                    setUnreadOnly(false);
+                    setTab('groups');
+                  }}
+                  className={cn(
+                    'inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-cap-l font-medium transition-colors cursor-pointer',
+                    tab === 'groups'
+                      ? 'bg-brand-900 text-white'
+                      : 'bg-fill-qt text-lab-sc hover:bg-fill-sc hover:text-lab-pr'
+                  )}
+                >
+                  <Users className="size-3.5" aria-hidden="true" />
+                  <span>Groups</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={tab === 'discover'}
+                  onClick={() => {
+                    setUnreadOnly(false);
+                    setTab('discover');
+                  }}
+                  className={cn(
+                    'inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-cap-l font-medium transition-colors cursor-pointer',
+                    tab === 'discover'
+                      ? 'bg-brand-900 text-white'
+                      : 'bg-fill-qt text-lab-sc hover:bg-fill-sc hover:text-lab-pr'
+                  )}
+                >
+                  <Compass className="size-3.5" aria-hidden="true" />
+                  <span>Discover</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={tab === 'invites'}
+                  onClick={() => {
+                    setUnreadOnly(false);
+                    setTab('invites');
+                  }}
+                  className={cn(
+                    'inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-cap-l font-medium transition-colors cursor-pointer',
+                    tab === 'invites'
+                      ? 'bg-brand-900 text-white'
+                      : 'bg-fill-qt text-lab-sc hover:bg-fill-sc hover:text-lab-pr'
+                  )}
+                >
+                  <span>Requests{inviteCount > 0 ? ` (${inviteCount})` : ''}</span>
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between pt-0.5">
+                <span className="text-cap-l text-lab-sc">Archived conversations</span>
+                <button
+                  type="button"
+                  onClick={() => setTab('chats')}
+                  className="text-cap-l font-semibold text-brand-900 hover:underline cursor-pointer"
+                >
+                  Back to Inbox
+                </button>
+              </div>
+            )}
           </div>
-        )}
+        </div>
 
         <div className="flex-1 overflow-y-auto pb-12 pb-safe">
           {tab === 'discover' ? (
@@ -2919,15 +2988,20 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                 ))}
 
               {tab !== 'invites' && !loadingList && visibleChats.length === 0 && (
-                <div className="py-24 px-4 text-center space-y-3">
+                <div className="py-20 px-4 text-center space-y-3">
+                  <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-fill-qt text-lab-tr">
+                    <MessageCircle className="size-6" />
+                  </div>
                   <p className="text-lab-sc text-par-s">
                     {searchQ.trim()
-                      ? 'No chats found.'
-                      : tab === 'groups'
-                        ? 'No group chats yet.'
-                        : tab === 'archive'
-                          ? 'No archived conversations.'
-                          : 'No chat history yet.'}
+                      ? 'No conversations found.'
+                      : tab === 'chats' && unreadOnly
+                        ? 'No unread messages.'
+                        : tab === 'groups'
+                          ? 'No group chats yet.'
+                          : tab === 'archive'
+                            ? 'No archived conversations.'
+                            : 'No messages yet.'}
                   </p>
                   {tab === 'groups' && !searchQ.trim() && (
                     <Button size="sm" variant="outline" onClick={() => setTab('discover')}>
@@ -2937,90 +3011,108 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                 </div>
               )}
 
-              {tab !== 'invites' &&
-                visibleChats.map((c) => {
-                  const title =
-                    c.type === 'group'
-                      ? c.group?.name || 'Group Chat'
-                      : `${c.interlocutor?.firstName || ''} ${c.interlocutor?.lastName || ''}`.trim() ||
-                      `@${c.interlocutor?.username}`;
-                  const avatarSrc = c.type === 'group' ? c.group?.avatar : c.interlocutor?.avatar;
-                  const isOnline = Boolean(
-                    c.interlocutor?._id &&
-                    (onlineUsers.has(String(c.interlocutor._id)) ||
-                      isRecentlyActive(c.interlocutor.lastActive, pollNow, Boolean(socket)))
-                  );
-                  const isSelectedChat = activeChatId === c.id;
+              {tab !== 'invites' && visibleChats.length > 0 && (
+                <ul className="m-0 flex list-none flex-col gap-1 px-2 pb-2">
+                  {visibleChats.map((c) => {
+                    const title =
+                      c.type === 'group'
+                        ? c.group?.name || 'Group Chat'
+                        : `${c.interlocutor?.firstName || ''} ${c.interlocutor?.lastName || ''}`.trim() ||
+                          `@${c.interlocutor?.username}`;
+                    const avatarSrc = c.type === 'group' ? c.group?.avatar : c.interlocutor?.avatar;
+                    const isOnline = Boolean(
+                      c.interlocutor?._id &&
+                        (onlineUsers.has(String(c.interlocutor._id)) ||
+                          isRecentlyActive(c.interlocutor.lastActive, pollNow, Boolean(socket)))
+                    );
+                    const isSelectedChat = activeChatId === c.id;
+                    const isUnread = !isSelectedChat && c.unreadCount > 0;
 
-                  return (
-                    <div
-                      key={c.id}
-                      className={cn(
-                        'flex items-center transition-colors group/row',
-                        isSelectedChat ? 'bg-brand-900/5' : 'hover:bg-fill-fv'
-                      )}
-                    >
-                      <Link
-                        href={`/messenger/c/${c.id}`}
-                        className="flex-1 min-w-0 flex gap-3 items-center pl-4 min-h-[72px] py-2"
-                      >
-                        <div className="shrink-0">
-                          <Avatar src={avatarSrc} alt={title} online={isOnline} size="md" />
-                        </div>
-                        <div className="flex-1 overflow-hidden pr-4">
-                          <div className="flex justify-between items-center gap-4">
-                            <strong className="font-semibold text-par-m whitespace-nowrap truncate text-lab-pr2 inline-flex items-center gap-1">
-                              <span className="truncate">{title}</span>
-                              {((c.type === 'group' && c.group?.verified) ||
-                                (c.type === 'direct' && c.interlocutor?.verified)) && (
-                                <BadgeCheck className="size-3.5 text-brand-900 shrink-0" />
-                              )}
-                              {c.type === 'group' && c.group?.isPinned && (
-                                <Pin className="size-3 text-brand-900 shrink-0" />
-                              )}
-                            </strong>
-                          </div>
-                          <div className="flex items-center justify-between gap-4">
-                            <div className="flex-1 overflow-hidden">
-                              <p className="text-lab-sc text-par-n">
-                                {c.lastMessagePreview ? (
-                                  <span className="flex items-end gap-1.5 overflow-hidden max-w-full">
-                                    <span className="truncate">{c.lastMessagePreview}</span>
-                                    <span className="text-par-s text-lab-sc whitespace-nowrap shrink-0">
-                                      · {formatRelativeTime(c.lastActivity, locale)}
-                                    </span>
-                                  </span>
-                                ) : (
-                                  <time className="text-par-s text-lab-sc whitespace-nowrap">
-                                    Active {formatRelativeTime(c.lastActivity, locale)}
-                                  </time>
-                                )}
-                              </p>
-                            </div>
-                            {!isSelectedChat && c.unreadCount > 0 && (
-                              <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-green-600 text-white text-cap-s font-semibold inline-flex items-center justify-center shrink-0">
-                                {c.unreadCount}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </Link>
-                      {tab === 'archive' && (
-                        <div className="pr-3 shrink-0 flex items-center">
-                          <button
-                            type="button"
-                            onClick={(e) => void handleUnarchiveChat(c.id, e)}
-                            className="p-2 rounded-full text-lab-sc hover:text-brand-900 hover:bg-fill-sc transition-colors cursor-pointer"
-                            title="Unarchive and move to Inbox"
-                            aria-label="Unarchive and move to Inbox"
+                    return (
+                      <li key={c.id} className="group/thread">
+                        <div
+                          className={cn(
+                            'flex items-center rounded-2xl transition-colors',
+                            isSelectedChat ? 'bg-brand-900/10' : 'hover:bg-fill-qt/75'
+                          )}
+                        >
+                          <Link
+                            href={`/messenger/c/${c.id}`}
+                            className="flex flex-1 min-w-0 items-center gap-3 px-3 py-2.5"
                           >
-                            <ArchiveRestore className="size-4" />
-                          </button>
+                            <div className="shrink-0">
+                              <Avatar src={avatarSrc} alt={title} online={isOnline} size="md" />
+                            </div>
+                            <div className="min-w-0 flex-1 text-par-s">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={cn(
+                                    'min-w-0 flex-1 truncate inline-flex items-center gap-1 text-lab-pr',
+                                    isUnread ? 'font-bold' : 'font-semibold'
+                                  )}
+                                  title={title}
+                                >
+                                  <span className="truncate">{title}</span>
+                                  {((c.type === 'group' && c.group?.verified) ||
+                                    (c.type === 'direct' && c.interlocutor?.verified)) && (
+                                    <BadgeCheck className="size-3.5 text-brand-900 shrink-0" />
+                                  )}
+                                  {c.type === 'group' && c.group?.isPinned && (
+                                    <Pin className="size-3 text-brand-900 shrink-0" />
+                                  )}
+                                </span>
+                                <span
+                                  className={cn(
+                                    'shrink-0 text-[11px] tabular-nums',
+                                    isUnread ? 'font-semibold text-brand-900' : 'text-lab-tr'
+                                  )}
+                                >
+                                  {formatRelativeTime(c.lastActivity, locale)}
+                                </span>
+                              </div>
+                              <div className="mt-0.5 flex items-center gap-2">
+                                <span
+                                  className={cn(
+                                    'block min-w-0 flex-1 truncate text-[13px]',
+                                    isUnread ? 'font-medium text-lab-pr' : 'text-lab-sc'
+                                  )}
+                                >
+                                  {c.lastMessagePreview || 'Start chatting'}
+                                </span>
+                                {isUnread && (
+                                  c.unreadCount > 1 ? (
+                                    <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-brand-900 text-white text-[10px] font-semibold inline-flex items-center justify-center shrink-0">
+                                      {c.unreadCount > 99 ? '99+' : c.unreadCount}
+                                    </span>
+                                  ) : (
+                                    <span
+                                      className="size-2.5 shrink-0 rounded-full bg-brand-900"
+                                      aria-label="Unread"
+                                    />
+                                  )
+                                )}
+                              </div>
+                            </div>
+                          </Link>
+                          {tab === 'archive' && (
+                            <div className="pr-2 shrink-0 flex items-center">
+                              <button
+                                type="button"
+                                onClick={(e) => void handleUnarchiveChat(c.id, e)}
+                                className="p-2 rounded-full text-lab-sc hover:text-brand-900 hover:bg-fill-sc transition-colors cursor-pointer"
+                                title="Unarchive and move to Inbox"
+                                aria-label="Unarchive and move to Inbox"
+                              >
+                                <ArchiveRestore className="size-4" />
+                              </button>
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
-                  );
-                })}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </>
           )}
         </div>
@@ -3058,19 +3150,20 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
         )}
       >
         {!activeChatId ? (
-          <div className="flex-1 h-full flex flex-col justify-center items-center p-6 bg-bg-pr">
-            <div className="flex justify-center mb-3">
-              <Avatar src={user.avatar} alt={user.username} size="xl" />
+          <div className="flex-1 h-full flex flex-col justify-center items-center p-6 bg-gradient-to-b from-fill-qt/45 to-bg-pr">
+            <div className="flex size-16 items-center justify-center rounded-full bg-fill-qt text-lab-tr mb-4">
+              <MessageCircle className="size-8" />
             </div>
-            <h4 className="text-center text-title-3 font-semibold text-lab-pr2">
-              {appName} Messenger
+            <h4 className="text-center text-title-3 font-bold text-lab-pr">
+              No Conversation Selected
             </h4>
-            <p className="text-center text-par-s text-lab-sc max-w-sm mt-1">
-              Choose an existing conversation from the sidebar or start a new direct or group chat.
+            <p className="text-center text-par-s text-lab-sc max-w-xs mt-1">
+              Choose a thread or start a new message
             </p>
-            <div className="mt-4">
+            <div className="mt-5">
               <Button variant="primary" onClick={() => setNewChatOpen(true)}>
-                Start Conversation
+                <SquarePen className="size-4" />
+                New Message
               </Button>
             </div>
           </div>
@@ -3106,16 +3199,17 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
           </div>
         ) : (
           <>
-            {/* Thread Header (100% PHP ChatHeader.vue h-16 px-6 parity + all call/expand/options actions) */}
-            <div className="border-b border-bord-card bg-bg-pr shrink-0 pt-safe px-safe">
-              <div className="h-16 px-4 sm:px-6 flex justify-between items-center gap-2">
-                <div className="inline-flex items-center min-w-0 leading-none">
+            {/* Thread Header (Social-Node Nova ajax.chat.conversation.ejs layout + Grovia tokens) */}
+            <div className="border-b border-bord-pr bg-bg-pr shrink-0 pt-safe px-safe">
+              <div className="h-[72px] px-4 sm:px-5 flex justify-between items-center gap-3">
+                <div className="inline-flex items-center gap-2.5 min-w-0 leading-none">
                   <Link
                     href="/messenger"
-                    className="md:hidden p-1.5 -ml-1.5 mr-1.5 rounded-full text-lab-pr hover:bg-fill-tr shrink-0"
-                    aria-label="Back to Messenger"
+                    className="md:hidden -ml-1.5 size-9 rounded-full inline-flex items-center justify-center text-lab-pr hover:bg-fill-qt shrink-0 transition-colors"
+                    aria-label="Back to Messages"
+                    title="Back to Messages"
                   >
-                    <ArrowLeft className="h-5 w-5" />
+                    <ChevronLeft className="size-5" />
                   </Link>
 
                   <button
@@ -3128,42 +3222,43 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                         setDirectInfoOpen((prev) => !prev);
                       }
                     }}
-                    className="inline-flex items-center cursor-pointer leading-none min-w-0 text-left"
+                    className="inline-flex items-center gap-3 cursor-pointer leading-none min-w-0 text-left"
                   >
                     <Avatar
                       src={activeAvatar}
                       alt={activeTitle}
                       online={activeChat.type === 'direct' ? interlocutorOnline : false}
-                      size="sm"
+                      size="md"
+                      className="!size-11"
                     />
-                    <div className="ml-3 min-w-0">
-                      <h4 className="text-par-l font-bold mb-1 text-lab-pr truncate flex items-center gap-1.5">
+                    <div className="min-w-0">
+                      <h4 className="text-par-m font-semibold text-lab-pr leading-tight truncate flex items-center gap-1.5">
                         <span className="truncate">{activeTitle}</span>
                         {((activeChat.type === 'group' && activeChat.group?.verified) ||
                           (activeChat.type === 'direct' && interlocutor?.verified)) && (
                           <BadgeCheck className="size-4 text-brand-900 shrink-0" />
                         )}
                         {activeChat.type === 'group' && activeChat.group?.category && (
-                          <span className="hidden sm:inline-flex rounded-full bg-fill-qt px-2 py-0.5 text-cap-s font-semibold text-lab-sc shrink-0">
+                          <span className="hidden sm:inline-flex rounded-full bg-fill-qt px-2 py-0.5 text-[11px] font-semibold text-lab-sc shrink-0">
                             {activeChat.group.category}
                           </span>
                         )}
                       </h4>
-                      <span className="block text-par-s text-lab-sc truncate">
+                      <span className="mt-0.5 block text-cap-s text-lab-sc truncate">
                         {typingUsers.length > 0 ? (
-                          <span className="text-green-900 font-medium">
-                            {activeChat.type === 'group' ? `${typingNames} is typing...` : 'typing...'}
+                          <span className="text-brand-900 font-medium">
+                            {activeChat.type === 'group' ? `${typingNames} typing...` : 'Typing...'}
                           </span>
                         ) : activeChat.type === 'group' ? (
-                          `${activeChat.participants?.length ?? activeChat.membersCount ?? 0} participants`
+                          `${activeChat.participants?.length ?? activeChat.membersCount ?? 0} members`
                         ) : interlocutorOnline ? (
                           <span className="text-green-900 font-medium">Online</span>
                         ) : interlocutor?.lastActive ? (
-                          `Was online ${formatRelativeTime(interlocutor.lastActive, locale)}`
+                          `Active ${formatRelativeTime(interlocutor.lastActive, locale)}`
                         ) : interlocutor?.username ? (
                           `@${interlocutor.username}`
                         ) : (
-                          'Was online N/A'
+                          'Offline'
                         )}
                       </span>
                     </div>
@@ -3171,35 +3266,35 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                 </div>
 
                 {!joinPreviewStatus && (
-                  <div className="inline-flex items-center gap-1.5 sm:gap-2 shrink-0 relative">
+                  <div className="inline-flex items-center gap-0.5 sm:gap-1 shrink-0 relative">
                     <button
                       type="button"
                       onClick={() => handleStartCall('audio')}
                       className={cn(
-                        'size-9 rounded-full inline-flex items-center justify-center text-lab-pr hover:bg-fill-fv cursor-pointer transition-colors',
+                        'size-10 rounded-full inline-flex items-center justify-center text-lab-sc hover:bg-fill-qt hover:text-brand-900 cursor-pointer transition-colors',
                         (callMode === 'audio' || activeCall?.audioOnly) &&
-                        'bg-green-600/15 text-green-600'
+                        'bg-green-900/12 text-green-900'
                       )}
-                      title={activeCall?.audioOnly ? 'Join active audio call' : 'Start audio call'}
+                      title={activeCall?.audioOnly ? 'Join active audio call' : 'Audio Call'}
                       aria-label="Audio call"
                     >
-                      <GrupoVoiceCallIcon className="size-[19px]" />
+                      <Phone className="size-5" strokeWidth={1.75} />
                     </button>
 
                     <button
                       type="button"
                       onClick={() => handleStartCall('video')}
                       className={cn(
-                        'size-9 rounded-full inline-flex items-center justify-center text-lab-pr hover:bg-fill-fv cursor-pointer transition-colors',
+                        'size-10 rounded-full inline-flex items-center justify-center text-lab-sc hover:bg-fill-qt hover:text-brand-900 cursor-pointer transition-colors',
                         (callMode === 'video' || (activeCall && !activeCall.audioOnly)) &&
-                        'bg-brand-900/15 text-brand-900'
+                        'bg-brand-900/12 text-brand-900'
                       )}
                       title={
-                        activeCall && !activeCall.audioOnly ? 'Join active video call' : 'Start video call'
+                        activeCall && !activeCall.audioOnly ? 'Join active video call' : 'Video Call'
                       }
                       aria-label="Video call"
                     >
-                      <GrupoVideoCallIcon className="size-[20px]" />
+                      <Video className="size-5" strokeWidth={1.75} />
                     </button>
 
                     {/* Expand / restore chat full screen */}
@@ -3216,8 +3311,8 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                         });
                       }}
                       className={cn(
-                        'hidden md:inline-flex size-9 rounded-full items-center justify-center text-lab-pr hover:bg-fill-fv cursor-pointer transition-colors',
-                        middleFullScreen && 'bg-brand-900/15 text-brand-900'
+                        'hidden md:inline-flex size-10 rounded-full items-center justify-center text-lab-sc hover:bg-fill-qt hover:text-brand-900 cursor-pointer transition-colors',
+                        middleFullScreen && 'bg-brand-900/12 text-brand-900'
                       )}
                       title={middleFullScreen ? 'Restore sidebar layout' : 'Expand chat full screen'}
                       aria-label={middleFullScreen ? 'Restore sidebar layout' : 'Expand chat full screen'}
@@ -3225,7 +3320,7 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                       <GrupoExpandChatIcon expanded={middleFullScreen} className="size-[19px]" />
                     </button>
 
-                    {/* PHP ChatHeader Info Panel Toggle (info-circle for group / layout-right for direct) */}
+                    {/* Nova Info Panel Toggle */}
                     <button
                       type="button"
                       onClick={() => {
@@ -3237,22 +3332,18 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                         }
                       }}
                       className={cn(
-                        'size-9 rounded-full inline-flex items-center justify-center text-lab-pr hover:bg-fill-fv cursor-pointer transition-colors',
+                        'size-10 rounded-full inline-flex items-center justify-center text-lab-sc hover:bg-fill-qt hover:text-brand-900 cursor-pointer transition-colors',
                         ((activeChat.type === 'group' && groupInfoOpen) ||
                           (activeChat.type === 'direct' && directInfoOpen)) &&
-                        'bg-fill-qt text-brand-900'
+                        'bg-brand-900/12 text-brand-900'
                       )}
-                      title={activeChat.type === 'group' ? 'Group information' : 'Chat information'}
-                      aria-label={activeChat.type === 'group' ? 'Group information' : 'Chat information'}
+                      title={activeChat.type === 'group' ? 'Group information' : 'Info'}
+                      aria-label={activeChat.type === 'group' ? 'Group information' : 'Info'}
                     >
-                      {activeChat.type === 'group' ? (
-                        <Info className="size-[20px]" strokeWidth={1.8} />
-                      ) : (
-                        <PanelRight className="size-[20px]" strokeWidth={1.8} />
-                      )}
+                      <Info className="size-5" strokeWidth={1.75} />
                     </button>
 
-                    {/* Conversation options with hover open & auto-close on mouse leave */}
+                    {/* Conversation options */}
                     <div
                       className="relative shrink-0"
                       onMouseEnter={handleThreadMenuEnter}
@@ -3262,13 +3353,13 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                         type="button"
                         onClick={() => setThreadMenuOpen((prev) => !prev)}
                         className={cn(
-                          'size-9 rounded-full inline-flex items-center justify-center text-lab-pr hover:bg-fill-fv cursor-pointer transition-colors',
-                          threadMenuOpen && 'bg-fill-qt'
+                          'size-10 rounded-full inline-flex items-center justify-center text-lab-sc hover:bg-fill-qt hover:text-lab-pr cursor-pointer transition-colors',
+                          threadMenuOpen && 'bg-fill-qt text-lab-pr'
                         )}
                         title="Conversation options"
                         aria-label="Conversation options"
                       >
-                        <GrupoOptionsIcon className="size-[19px]" />
+                        <MoreHorizontal className="size-5" strokeWidth={1.75} />
                       </button>
 
                       {threadMenuOpen && (
@@ -3592,455 +3683,473 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                   />
                 )}
 
-                {/* Pinned Messages Carousel (Full-width PHP alignment) */}
+                {/* Pinned Message Banner (Social-Node Nova __chat_pin.ejs layout) */}
                 {currentPinned && pinnedMessages.length > 0 && (!callMode || showChatInCall) && (
-                  <div className="px-4 sm:px-6 py-2.5 border-b border-bord-card bg-fill-qt shrink-0">
-                    <div className="w-full flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 border-b border-bord-pr bg-bg-pr px-4 py-2 sm:px-5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const el = document.getElementById(`msg-${currentPinned.id}`);
+                        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      }}
+                      className="group/pin flex min-w-0 grow items-center gap-3 rounded-xl py-0.5 text-left cursor-pointer"
+                    >
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-900/10 text-brand-900">
+                        <Pin className="size-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-cap-s font-semibold text-brand-900">
+                          Pinned Message {pinnedMessages.length > 1 ? `(${safePinIdx + 1}/${pinnedMessages.length})` : ''}
+                        </span>
+                        <span className="block truncate text-par-s text-lab-sc transition-colors group-hover/pin:text-lab-pr">
+                          {getMessagePreviewLabel(currentPinned)}
+                        </span>
+                      </span>
+                    </button>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      {pinnedMessages.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPinIndex((prev) => (prev - 1 + pinnedMessages.length) % pinnedMessages.length)
+                            }
+                            className="size-7.5 rounded-full inline-flex items-center justify-center text-lab-sc hover:text-lab-pr hover:bg-fill-qt cursor-pointer"
+                            title="Previous pinned message"
+                          >
+                            <ChevronLeft className="size-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPinIndex((prev) => (prev + 1) % pinnedMessages.length)}
+                            className="size-7.5 rounded-full inline-flex items-center justify-center text-lab-sc hover:text-lab-pr hover:bg-fill-qt cursor-pointer"
+                            title="Next pinned message"
+                          >
+                            <ChevronRight className="size-4" />
+                          </button>
+                        </>
+                      )}
                       <button
                         type="button"
-                        onClick={() => {
-                          const el = document.getElementById(`msg-${currentPinned.id}`);
-                          el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                        }}
-                        className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
+                        onClick={() => void handlePinToggle(currentPinned.id)}
+                        className="size-7.5 rounded-full inline-flex items-center justify-center text-lab-tr hover:text-red-900 hover:bg-fill-qt cursor-pointer"
+                        title="Unpin"
+                        aria-label="Unpin"
                       >
-                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-900/15 text-brand-900">
-                          <Pin className="h-3.5 w-3.5" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-cap-l font-bold text-brand-900 truncate">
-                            Pinned Message {pinnedMessages.length > 1 ? `(${safePinIdx + 1}/${pinnedMessages.length})` : ''}
-                          </p>
-                          <p className="text-par-s text-lab-pr truncate">
-                            {getMessagePreviewLabel(currentPinned)}
-                          </p>
-                        </div>
+                        <PinOff className="size-4" />
                       </button>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {pinnedMessages.length > 1 && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPinIndex((prev) => (prev - 1 + pinnedMessages.length) % pinnedMessages.length)
-                              }
-                              className="p-1 rounded-full text-lab-sc hover:text-lab-pr hover:bg-fill-fv cursor-pointer"
-                              title="Previous pinned message"
-                            >
-                              <ChevronLeft className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setPinIndex((prev) => (prev + 1) % pinnedMessages.length)}
-                              className="p-1 rounded-full text-lab-sc hover:text-lab-pr hover:bg-fill-fv cursor-pointer"
-                              title="Next pinned message"
-                            >
-                              <ChevronRight className="h-3.5 w-3.5" />
-                            </button>
-                          </>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => void handlePinToggle(currentPinned.id)}
-                          className="p-1 rounded-full text-lab-sc hover:text-red-600 hover:bg-fill-fv cursor-pointer"
-                          title="Unpin message"
-                        >
-                          <PinOff className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
                     </div>
                   </div>
                 )}
 
-                {/* Messages Timeline (100% PHP MessengerChat.vue + ChatOverview.vue + ChatMessage.vue parity) */}
+                {/* Messages Timeline (Social-Node Nova ajax.chat.conversation.ejs + __feeds_message.ejs) */}
                 <div
                   className={cn(
-                    'flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain py-4 bg-bg-pr',
+                    'flex-1 min-h-0 flex flex-col overflow-y-auto overflow-x-hidden overscroll-contain bg-gradient-to-b from-fill-qt/35 to-bg-pr px-3.5 sm:px-6 py-4',
                     callMode && !showChatInCall && 'hidden'
                   )}
                 >
-                  {/* ChatOverview at top of thread (PHP ChatOverview.vue exact parity) */}
+                  {/* Conversation Intro Card */}
                   {!loadingThread && !threadSearchQ && (
-                    <div className="border-b border-bord-card py-8 px-4">
-                      <div className="flex justify-center">
-                        <div className="w-full max-w-[600px]">
-                          <div className="flex justify-center mb-2">
-                            <Avatar src={activeAvatar} alt={activeTitle} size="xl" />
-                          </div>
-                          <div className="text-center flex flex-col gap-1">
-                            <h2 className="text-par-l font-bold text-lab-pr inline-flex items-center justify-center gap-1">
-                              <span>{activeTitle}</span>
-                              {((activeChat.type === 'direct' && interlocutor?.verified) ||
-                                (activeChat.type === 'group' && activeChat.group?.verified)) && (
-                                <BadgeCheck className="size-4 text-brand-900 shrink-0" />
-                              )}
-                            </h2>
-                            <span className="block text-par-s text-lab-sc">
-                              {activeChat.type === 'group'
-                                ? `Group — ${activeChat.participants?.length ?? activeChat.membersCount ?? 0} participants`
-                                : interlocutorOnline
-                                  ? 'Online now'
-                                  : interlocutor?.lastActive
-                                    ? `Was online ${formatRelativeTime(interlocutor.lastActive, locale)}`
-                                    : interlocutor?.username
-                                      ? `@${interlocutor.username}`
-                                      : 'Was online N/A'}
-                            </span>
-                            {activeChat.type === 'group' && activeChat.group?.description && (
-                              <span className="block text-par-l text-lab-pr2 mt-1">
-                                {activeChat.group.description}
-                              </span>
-                            )}
-                            {activeChat.type === 'direct' && interlocutor?.username && (
-                              <span className="block text-par-s text-lab-sc">
-                                @{interlocutor.username}
-                              </span>
-                            )}
-                          </div>
-                          {activeChat.type === 'direct' && interlocutor?.username && (
-                            <div className="flex justify-center mt-4">
-                              <Link
-                                href={`/@${interlocutor.username}`}
-                                className="inline-flex items-center justify-center rounded-full bg-fill-qt hover:bg-fill-sc px-5 py-2 text-par-s font-semibold text-lab-pr transition-colors"
-                              >
-                                View profile
-                              </Link>
-                            </div>
+                    <div className="py-6 px-4 mb-2">
+                      <div className="mx-auto flex max-w-sm flex-col items-center text-center">
+                        <Avatar src={activeAvatar} alt={activeTitle} size="xl" />
+                        <h2 className="mt-3 text-par-l font-bold text-lab-pr inline-flex items-center justify-center gap-1">
+                          <span>{activeTitle}</span>
+                          {((activeChat.type === 'direct' && interlocutor?.verified) ||
+                            (activeChat.type === 'group' && activeChat.group?.verified)) && (
+                            <BadgeCheck className="size-4 text-brand-900 shrink-0" />
                           )}
-                        </div>
+                        </h2>
+                        <span className="mt-0.5 block text-cap-l text-lab-sc">
+                          {activeChat.type === 'group'
+                            ? `${activeChat.participants?.length ?? activeChat.membersCount ?? 0} members`
+                            : interlocutor?.username
+                              ? `@${interlocutor.username}`
+                              : interlocutorOnline
+                                ? 'Online'
+                                : 'Direct message'}
+                        </span>
+                        {activeChat.type === 'group' && activeChat.group?.description && (
+                          <p className="mt-1.5 text-par-s text-lab-sc line-clamp-2">
+                            {activeChat.group.description}
+                          </p>
+                        )}
+                        {activeChat.type === 'direct' && interlocutor?.username && (
+                          <Link
+                            href={`/@${interlocutor.username}`}
+                            className="mt-3 inline-flex items-center justify-center rounded-full border border-bord-pr bg-bg-pr hover:bg-fill-qt px-4 py-1.5 text-cap-l font-semibold text-lab-pr transition-colors"
+                          >
+                            View profile
+                          </Link>
+                        )}
                       </div>
                     </div>
                   )}
 
-                  {/* Messages Feed (PHP MessengerChat.vue pb-24 pt-2 + ChatMessage.vue full-width rows) */}
-                  <div className="pb-12 pt-2">
+                  {/* Nova Bubble Feed */}
+                  <ul className="m-0 mt-auto flex list-none flex-col gap-3 p-0 pb-2">
                     {loadingThread && messages.length === 0 && (
-                      <div className="flex flex-col gap-4 opacity-70 px-6 py-4 animate-pulse">
+                      <li className="flex flex-col gap-4 opacity-70 py-4 animate-pulse">
                         {[1, 2, 3].map((n) => (
-                          <div key={n} className="flex items-start gap-3">
-                            <div className="size-[38px] rounded-full bg-fill-fv shrink-0" />
-                            <div className="space-y-2 flex-1 max-w-sm">
-                              <div className="h-3 w-28 rounded-full bg-fill-fv" />
-                              <div className="h-4 w-full rounded-full bg-fill-fv" />
-                            </div>
+                          <div
+                            key={n}
+                            className={cn('flex items-end gap-2', n === 2 && 'flex-row-reverse')}
+                          >
+                            {n !== 2 && <div className="size-8 rounded-full bg-fill-sc shrink-0" />}
+                            <div
+                              className={cn(
+                                'h-10 rounded-2xl bg-fill-sc',
+                                n === 2 ? 'w-48' : 'w-60'
+                              )}
+                            />
                           </div>
                         ))}
-                      </div>
+                      </li>
                     )}
 
                     {!loadingThread && messages.length === 0 && (
-                      <div className="py-12 text-center">
+                      <li className="py-10 text-center">
                         <p className="text-par-s text-lab-sc">
                           {threadSearchQ ? 'No matching messages found.' : 'No messages yet. Say hello!'}
                         </p>
-                      </div>
+                      </li>
                     )}
 
                     {messages.map((m, idx) => {
                       const mine = String(m.sender?._id || m.senderId) === user.id;
                       const readByOther = (m.readBy || []).some((id) => String(id) !== user.id);
                       const prevMsg = idx > 0 ? messages[idx - 1] : null;
-                      const showDateDivider = !prevMsg || getDateKey(prevMsg.createdAt) !== getDateKey(m.createdAt);
+                      const nextMsg = idx < messages.length - 1 ? messages[idx + 1] : null;
+                      const showDateDivider =
+                        !prevMsg || getDateKey(prevMsg.createdAt) !== getDateKey(m.createdAt);
                       const prevSenderId = prevMsg ? String(prevMsg.sender?._id || prevMsg.senderId) : '';
+                      const nextSenderId = nextMsg ? String(nextMsg.sender?._id || nextMsg.senderId) : '';
                       const currSenderId = String(m.sender?._id || m.senderId);
-                      const timeDiffMs = prevMsg
+                      const timeDiffPrevMs = prevMsg
                         ? new Date(m.createdAt).getTime() - new Date(prevMsg.createdAt).getTime()
                         : Number.POSITIVE_INFINITY;
+                      const timeDiffNextMs = nextMsg
+                        ? new Date(nextMsg.createdAt).getTime() - new Date(m.createdAt).getTime()
+                        : Number.POSITIVE_INFINITY;
 
-                      const isCompacted = Boolean(
+                      const isCont = Boolean(
                         prevMsg &&
-                        !showDateDivider &&
-                        prevMsg.type !== 'system' &&
-                        prevSenderId === currSenderId &&
-                        timeDiffMs <= 300_000
+                          !showDateDivider &&
+                          prevMsg.type !== 'system' &&
+                          prevSenderId === currSenderId &&
+                          timeDiffPrevMs <= 300_000
+                      );
+                      const hasNextGrouped = Boolean(
+                        nextMsg &&
+                          getDateKey(nextMsg.createdAt) === getDateKey(m.createdAt) &&
+                          nextMsg.type !== 'system' &&
+                          nextSenderId === currSenderId &&
+                          timeDiffNextMs <= 300_000
                       );
 
                       const senderName =
                         `${m.sender?.firstName || ''} ${m.sender?.lastName || ''}`.trim() ||
                         (m.sender?.username ? `@${m.sender.username}` : 'User');
-                      const senderColor = getParticipantColor(currSenderId);
-                      const replyColor = getParticipantColor(
-                        m.parentId?.senderId?._id || m.parentId?.senderId?.username || 'reply'
-                      );
                       const displayMessageControls = reactionPickerMsgId === m.id;
+                      const isLastMessage = idx === messages.length - 1;
 
                       if (m.type === 'system') {
                         return (
-                          <React.Fragment key={m.id}>
-                            <span id={`msg-${m.id}`} className="sr-only" />
+                          <li key={m.id} id={`msg-${m.id}`} className="flex flex-col items-center gap-2 py-1 select-none">
                             {showDateDivider && (
-                              <div className="py-4">
-                                <p className="text-par-n font-semibold text-lab-pr3 text-center">
-                                  {formatDateDivider(m.createdAt, locale)}
-                                </p>
-                              </div>
+                              <span className="rounded-full bg-fill-qt/85 px-3 py-0.5 text-[11px] font-medium text-lab-sc">
+                                {formatDateDivider(m.createdAt, locale)}
+                              </span>
                             )}
-                            <div className="flex justify-center py-2 px-6 select-none">
-                              {renderMessageBody(m, 'desktop')}
-                            </div>
-                          </React.Fragment>
+                            {renderMessageBody(m, 'desktop')}
+                          </li>
                         );
                       }
 
                       return (
                         <React.Fragment key={m.id}>
-                          <span id={`msg-${m.id}`} className="sr-only" />
                           {showDateDivider && (
-                            <div className="py-4">
-                              <p className="text-par-n font-semibold text-lab-pr3 text-center">
+                            <li className="flex justify-center py-2">
+                              <span className="rounded-full bg-fill-qt/85 px-3 py-0.5 text-[11px] font-medium text-lab-sc">
                                 {formatDateDivider(m.createdAt, locale)}
-                              </p>
-                            </div>
+                              </span>
+                            </li>
                           )}
 
-                          {/* PHP ChatMessage.vue exact full-width row */}
-                          <div
-                            onDoubleClick={() => {
-                              if (m.isDeleted) return;
-                              setReplyTo(m);
-                              messageInputRef.current?.focus();
-                            }}
-                            onContextMenu={(e) => {
-                              if (m.isDeleted) return;
-                              e.preventDefault();
-                              setMobileActionMsg(m);
-                            }}
-                            title={m.isDeleted ? undefined : 'Double click to reply'}
-                            className={cn(
-                              'flex group px-4 sm:px-6 items-start relative transition-colors',
-                              displayMessageControls ? 'bg-brand-900/5' : 'hover:bg-fill-fv',
-                              isCompacted ? 'py-1' : 'py-2'
-                            )}
+                          <li
+                            id={`msg-${m.id}`}
+                            className={cn('group/msg', isCont && '-mt-2')}
                           >
-                            <div className="flex-1 min-w-0">
-                              <div className="flex overflow-hidden">
-                                {isCompacted ? (
-                                  <div className="w-[38px] shrink-0" />
-                                ) : (
-                                  <div className="shrink-0">
+                            <div
+                              onDoubleClick={() => {
+                                if (m.isDeleted) return;
+                                setReplyTo(m);
+                                messageInputRef.current?.focus();
+                              }}
+                              onContextMenu={(e) => {
+                                if (m.isDeleted) return;
+                                e.preventDefault();
+                                setMobileActionMsg(m);
+                              }}
+                              className={cn(
+                                'flex items-end gap-2',
+                                mine && 'ms-auto flex-row-reverse'
+                              )}
+                            >
+                              {/* Incoming sender avatar (bottom-aligned, hidden on grouped non-last messages like Nova __feeds_message.ejs) */}
+                              {!mine && (
+                                <div className={cn('shrink-0', hasNextGrouped && 'invisible')}>
+                                  <Link
+                                    href={m.sender?.username ? `/@${m.sender.username}` : '#'}
+                                    className="block"
+                                  >
                                     <Avatar
                                       src={m.sender?.avatar}
                                       alt={senderName}
-                                      size="sm"
+                                      size="xs"
+                                      className="!size-8 ring-2 ring-bg-pr"
                                     />
-                                  </div>
-                                )}
-
-                                <div className="flex-1 min-w-0 ml-3">
-                                  <div className="max-w-xl w-full">
-                                    {!isCompacted && (
-                                      <div className="leading-none mb-0.5 flex items-center gap-1.5">
-                                        <strong
-                                          className="text-par-n font-semibold inline-flex items-center gap-1 truncate"
-                                          style={{ color: senderColor }}
-                                        >
-                                          <span className="truncate">{senderName}</span>
-                                          {m.sender?.verified && (
-                                            <BadgeCheck className="size-3.5 text-brand-900 shrink-0" />
-                                          )}
-                                        </strong>
-                                        {m.isEdited && (
-                                          <span className="text-cap-s italic text-lab-tr">edited</span>
-                                        )}
-                                      </div>
-                                    )}
-
-                                    <div className="block">
-                                      {/* PHP ChatMessageReply.vue inline quote */}
-                                      {m.parentId && !m.isDeleted && (
-                                        <div
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            const el = document.getElementById(`msg-${m.parentId?.id || m.parentId?._id}`);
-                                            el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                                          }}
-                                          className="mt-1.5 mb-1 flex cursor-pointer group/reply"
-                                        >
-                                          <div className="shrink-0 overflow-hidden max-w-full">
-                                            <div className="flex relative items-stretch overflow-hidden">
-                                              <div
-                                                className="w-[3px] shrink-0 relative z-10 rounded-xs"
-                                                style={{ backgroundColor: replyColor }}
-                                              />
-                                              <div className="pl-2 py-0.5 relative z-10 overflow-hidden">
-                                                <h3
-                                                  className="text-cap-l font-semibold leading-none mb-0.5 truncate"
-                                                  style={{ color: replyColor }}
-                                                >
-                                                  {`${m.parentId.senderId?.firstName || ''} ${m.parentId.senderId?.lastName || ''}`.trim() ||
-                                                    m.parentId.senderId?.username ||
-                                                    'Reply'}
-                                                </h3>
-                                                <p className="text-par-m truncate text-lab-sc group-hover/reply:text-lab-pr transition-colors">
-                                                  {getMessagePreviewLabel(m.parentId)}
-                                                </p>
-                                              </div>
-                                            </div>
-                                          </div>
-                                        </div>
-                                      )}
-
-                                      <div className="block space-y-1.5">
-                                        {renderMessageBody(m, 'desktop')}
-                                      </div>
-                                    </div>
-
-                                    {!m.isDeleted && m.reactionSummary && m.reactionSummary.length > 0 && (
-                                      <div className="flex flex-wrap gap-1 mt-1.5">
-                                        {m.reactionSummary.map((rs) => (
-                                          <button
-                                            key={rs.unifiedId}
-                                            type="button"
-                                            onClick={() =>
-                                              void handleToggleReaction(m.id, rs.unifiedId, rs.nativeSymbol)
-                                            }
-                                            className="inline-flex items-center gap-1 rounded-full bg-fill-qt hover:bg-fill-sc border border-bord-card px-2 py-0.5 text-cap-s text-lab-pr cursor-pointer transition-colors"
-                                          >
-                                            <span>{rs.nativeSymbol}</span>
-                                            <span className="font-semibold text-lab-sc text-[11px]">
-                                              {rs.count}
-                                            </span>
-                                          </button>
-                                        ))}
-                                      </div>
-                                    )}
-                                  </div>
+                                  </Link>
                                 </div>
-                              </div>
-                            </div>
+                              )}
 
-                            {/* Action Controls (PHP ChatMessage.vue right-side hover bar: Reply, Heart React, Dropdown) */}
-                            {!m.isDeleted && (
+                              {/* Message Body Column */}
                               <div
                                 className={cn(
-                                  'shrink-0 hidden md:inline-flex items-center gap-0.5 leading-none ml-2',
-                                  displayMessageControls
-                                    ? 'visible'
-                                    : 'invisible group-hover:visible focus-within:visible'
+                                  'flex min-w-0 max-w-[82%] sm:max-w-[75%] flex-col gap-1',
+                                  mine ? 'items-end' : 'items-start'
                                 )}
                               >
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setReplyTo(m);
-                                    messageInputRef.current?.focus();
-                                  }}
-                                  className="size-8 rounded-full inline-flex items-center justify-center text-lab-sc hover:text-lab-pr hover:bg-fill-qt cursor-pointer transition-colors"
-                                  title="Reply"
-                                  aria-label="Reply"
-                                >
-                                  <CornerUpLeft className="size-[18px]" strokeWidth={1.75} />
-                                </button>
+                                {/* Group sender label above first message in burst */}
+                                {!mine && activeChat.type === 'group' && !isCont && (
+                                  <span className="px-1 text-[11px] font-semibold text-lab-sc inline-flex items-center gap-1">
+                                    <span className="truncate">{senderName}</span>
+                                    {m.sender?.verified && (
+                                      <BadgeCheck className="size-3 text-brand-900 shrink-0" />
+                                    )}
+                                  </span>
+                                )}
 
-                                <div className="shrink-0 relative">
+                                {/* Nova Nested Reply Quote Tucked Above Bubble */}
+                                {m.parentId && !m.isDeleted && (
                                   <button
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      setReactionPickerMsgId((prev) => (prev === m.id ? null : m.id));
+                                      const el = document.getElementById(
+                                        `msg-${m.parentId?.id || m.parentId?._id}`
+                                      );
+                                      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                                     }}
-                                    className="size-8 rounded-full inline-flex items-center justify-center text-lab-sc hover:text-lab-pr hover:bg-fill-qt cursor-pointer transition-colors"
-                                    title="Add reaction"
-                                    aria-label="Add reaction"
+                                    className={cn(
+                                      '-mb-2.5 flex min-w-0 max-w-64 items-stretch gap-2 rounded-xl bg-fill-qt/85 pt-1.5 pb-3.5 pl-2 pr-3 text-left transition-colors hover:bg-fill-qt cursor-pointer',
+                                      mine && 'ms-auto'
+                                    )}
                                   >
-                                    <Heart className="size-[18px]" strokeWidth={1.75} />
+                                    <span className="w-0.5 shrink-0 rounded-full bg-brand-900" aria-hidden="true" />
+                                    <span className="min-w-0">
+                                      <span className="flex min-w-0 items-center gap-1 text-[11px] font-semibold text-brand-900">
+                                        <CornerUpLeft className="size-3 shrink-0" aria-hidden="true" />
+                                        <span className="truncate">
+                                          {`${m.parentId.senderId?.firstName || ''} ${m.parentId.senderId?.lastName || ''}`.trim() ||
+                                            m.parentId.senderId?.username ||
+                                            'Reply'}
+                                        </span>
+                                      </span>
+                                      <span className="block truncate text-xs text-lab-sc">
+                                        {getMessagePreviewLabel(m.parentId)}
+                                      </span>
+                                    </span>
                                   </button>
-                                  {reactionPickerMsgId === m.id && (
-                                    <div className="absolute right-0 top-9 z-30 flex items-center gap-1 rounded-full border border-bord-card bg-bg-pr px-2 py-1 shadow-lg">
-                                      {CHAT_REACTIONS.map((r) => (
+                                )}
+
+                                {/* Bubble + Floating Hover Actions Row */}
+                                <div
+                                  className={cn(
+                                    'relative flex min-w-0 max-w-full items-center gap-1',
+                                    mine && 'flex-row-reverse'
+                                  )}
+                                >
+                                  <div
+                                    className={cn(
+                                      'relative z-10 flex min-w-0 flex-col gap-1',
+                                      mine ? 'items-end' : 'items-start'
+                                    )}
+                                  >
+                                    {renderMessageBody(
+                                      m,
+                                      mine ? 'mobile-mine' : 'mobile-other',
+                                      isCont
+                                    )}
+                                  </div>
+
+                                  {/* Nova Hover Actions (React, Reply, More) */}
+                                  {!m.isDeleted && (
+                                    <div
+                                      className={cn(
+                                        'flex shrink-0 items-center gap-0.5 transition-opacity',
+                                        displayMessageControls
+                                          ? 'opacity-100'
+                                          : 'opacity-100 md:opacity-0 md:group-hover/msg:opacity-100 md:group-focus-within/msg:opacity-100'
+                                      )}
+                                    >
+                                      <div className="relative">
                                         <button
-                                          key={r.unifiedId}
                                           type="button"
                                           onClick={(e) => {
                                             e.stopPropagation();
-                                            setReactionPickerMsgId(null);
-                                            void handleToggleReaction(m.id, r.unifiedId, r.nativeSymbol);
+                                            setReactionPickerMsgId((prev) => (prev === m.id ? null : m.id));
                                           }}
-                                          className="h-7 w-7 rounded-full hover:bg-fill-sc flex items-center justify-center text-base cursor-pointer"
+                                          className="hidden md:inline-flex size-7 rounded-full items-center justify-center text-lab-tr hover:bg-fill-qt hover:text-brand-900 cursor-pointer transition-colors"
+                                          title="React"
+                                          aria-label="React"
                                         >
-                                          {r.nativeSymbol}
+                                          <Smile className="size-4" />
                                         </button>
-                                      ))}
+                                        {reactionPickerMsgId === m.id && (
+                                          <div
+                                            className={cn(
+                                              'absolute bottom-8 z-30 flex items-center gap-1 rounded-full border border-bord-pr bg-bg-pr px-2 py-1 shadow-xl',
+                                              mine ? 'right-0' : 'left-0'
+                                            )}
+                                          >
+                                            {CHAT_REACTIONS.map((r) => (
+                                              <button
+                                                key={r.unifiedId}
+                                                type="button"
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  setReactionPickerMsgId(null);
+                                                  void handleToggleReaction(m.id, r.unifiedId, r.nativeSymbol);
+                                                }}
+                                                className="size-7 rounded-full hover:bg-fill-qt flex items-center justify-center text-base cursor-pointer transition-transform hover:scale-115"
+                                              >
+                                                {r.nativeSymbol}
+                                              </button>
+                                            ))}
+                                          </div>
+                                        )}
+                                      </div>
+
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setReplyTo(m);
+                                          messageInputRef.current?.focus();
+                                        }}
+                                        className="hidden md:inline-flex size-7 rounded-full items-center justify-center text-lab-tr hover:bg-fill-qt hover:text-brand-900 cursor-pointer transition-colors"
+                                        title="Reply"
+                                        aria-label="Reply"
+                                      >
+                                        <CornerUpLeft className="size-4" />
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setMobileActionMsg(m);
+                                        }}
+                                        className="inline-flex size-7 rounded-full items-center justify-center text-lab-tr hover:bg-fill-qt hover:text-lab-pr cursor-pointer transition-colors"
+                                        title="More"
+                                        aria-label="Message options"
+                                      >
+                                        <MoreHorizontal className="size-4" />
+                                      </button>
                                     </div>
                                   )}
                                 </div>
 
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setMobileActionMsg(m);
-                                  }}
-                                  className="size-8 rounded-full inline-flex items-center justify-center text-lab-sc opacity-80 hover:opacity-100 hover:text-lab-pr hover:bg-fill-qt cursor-pointer transition-colors"
-                                  title="Message options"
-                                  aria-label="Message options"
-                                >
-                                  <MoreHorizontal className="size-[18px]" strokeWidth={1.75} />
-                                </button>
-                              </div>
-                            )}
+                                {/* Reactions Summary Pills */}
+                                {!m.isDeleted && m.reactionSummary && m.reactionSummary.length > 0 && (
+                                  <div className="flex flex-wrap items-center gap-1 -mt-0.5">
+                                    {m.reactionSummary.map((rs) => (
+                                      <button
+                                        key={rs.unifiedId}
+                                        type="button"
+                                        onClick={() =>
+                                          void handleToggleReaction(m.id, rs.unifiedId, rs.nativeSymbol)
+                                        }
+                                        className="inline-flex items-center gap-1 rounded-full bg-bg-pr hover:bg-fill-qt border border-bord-pr shadow-2xs px-2 py-0.5 text-[11px] text-lab-pr cursor-pointer transition-colors"
+                                      >
+                                        <span>{rs.nativeSymbol}</span>
+                                        <span className="font-semibold text-lab-sc">{rs.count}</span>
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
 
-                            {/* Mobile touch action trigger */}
-                            {!m.isDeleted && (
-                              <button
-                                type="button"
-                                onClick={() => setMobileActionMsg(m)}
-                                className="md:hidden shrink-0 size-7 rounded-full inline-flex items-center justify-center text-lab-tr hover:text-lab-pr hover:bg-fill-sc cursor-pointer ml-1"
-                                title="Message options"
-                                aria-label="Message actions"
-                              >
-                                <MoreHorizontal className="size-4" />
-                              </button>
-                            )}
-
-                            {/* Read Receipt (PHP ChatMessage.vue sender-only double-check colored by participant color) */}
-                            {mine && !m.isDeleted && (
-                              <div className="shrink-0 size-8 inline-flex items-center justify-center ml-1">
-                                {readByOther ? (
-                                  <CheckCheck className="size-[18px]" style={{ color: senderColor }} />
-                                ) : (
-                                  <Check className="size-[18px] text-lab-sc" />
+                                {/* Nova Meta Footer (time + edited + seen check + quick translate) */}
+                                {(!hasNextGrouped || isLastMessage) && (
+                                  <div
+                                    className={cn(
+                                      'flex flex-wrap items-center gap-x-2 gap-y-0.5 px-1 text-[11px] leading-4 text-lab-tr',
+                                      mine && 'justify-end'
+                                    )}
+                                  >
+                                    <time className="tabular-nums whitespace-nowrap">
+                                      {formatMessageTime(m.createdAt, locale)}
+                                    </time>
+                                    {m.isEdited && <span className="italic">edited</span>}
+                                    {mine && !m.isDeleted && (
+                                      <span
+                                        className={cn(
+                                          'inline-flex items-center gap-0.5',
+                                          readByOther ? 'text-brand-900' : 'text-lab-tr'
+                                        )}
+                                        title={readByOther ? 'Seen' : 'Sent'}
+                                      >
+                                        {readByOther ? (
+                                          <CheckCheck className="size-3.5" />
+                                        ) : (
+                                          <Check className="size-3.5" />
+                                        )}
+                                      </span>
+                                    )}
+                                    {!mine && !m.isDeleted && m.content && !msgTranslations[m.id] && (
+                                      <button
+                                        type="button"
+                                        disabled={translatingMsgId === m.id}
+                                        onClick={() => void handleTranslateMessage(m)}
+                                        className="text-[11px] font-medium text-brand-900 hover:underline cursor-pointer disabled:opacity-50"
+                                      >
+                                        {translatingMsgId === m.id ? 'Translating...' : 'Translate'}
+                                      </button>
+                                    )}
+                                  </div>
                                 )}
                               </div>
-                            )}
-
-                            {/* Timestamp (PHP ChatMessage.vue far right) */}
-                            <div className="shrink-0 ml-1 pt-1">
-                              <time className="text-cap-l text-lab-sc tabular-nums whitespace-nowrap">
-                                {formatMessageTime(m.createdAt, locale)}
-                              </time>
                             </div>
-                          </div>
+                          </li>
                         </React.Fragment>
                       );
                     })}
+                  </ul>
 
-                    {/* Typing Indicator (100% PHP ChatMessageTyping.vue parity) */}
-                    {typingUsers.length > 0 && (
-                      <div className="flex items-center px-6 bg-green-100 dark:bg-green-950/40 py-2 mt-1">
-                        <div className="shrink-0">
-                          <p className="text-par-s text-lab-pr font-medium">
-                            {typingNames || 'Someone'} is typing...
-                          </p>
-                        </div>
-                        <div className="shrink-0 ml-4 flex items-center gap-1">
-                          <span className="h-1.5 w-1.5 rounded-full bg-green-900 animate-bounce [animation-delay:-0.3s]" />
-                          <span className="h-1.5 w-1.5 rounded-full bg-green-900 animate-bounce [animation-delay:-0.15s]" />
-                          <span className="h-1.5 w-1.5 rounded-full bg-green-900 animate-bounce" />
-                        </div>
-                      </div>
-                    )}
-
-                    <div ref={messagesEndRef} />
-                  </div>
+                  <div ref={messagesEndRef} />
                 </div>
 
                 {(!callMode || showChatInCall) && (
                   <>
+                    {/* Nova Typing Indicator Bar above composer */}
+                    {typingUsers.length > 0 && (
+                      <div className="px-4 sm:px-6 py-1.5 text-xs text-lab-sc bg-bg-pr border-t border-bord-tr/60 shrink-0">
+                        <span className="inline-flex items-center gap-2">
+                          <span className="inline-flex items-center gap-0.5">
+                            <span className="size-1.5 rounded-full bg-brand-900 animate-bounce [animation-delay:-0.3s]" />
+                            <span className="size-1.5 rounded-full bg-brand-900 animate-bounce [animation-delay:-0.15s]" />
+                            <span className="size-1.5 rounded-full bg-brand-900 animate-bounce" />
+                          </span>
+                          <span>{typingNames || 'Someone'} typing...</span>
+                        </span>
+                      </div>
+                    )}
+
                     {/* Upload Progress Bar */}
                     {uploadingMedia && (
-                      <div className="border-t border-bord-card bg-fill-qt px-4 sm:px-6 py-2 shrink-0">
+                      <div className="border-t border-bord-pr bg-fill-qt/60 px-4 sm:px-5 py-2 shrink-0">
                         <div className="w-full flex items-center gap-3">
                           <div className="flex-1 h-1.5 rounded-full bg-fill-sc overflow-hidden">
                             <div
@@ -4056,7 +4165,7 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                     )}
 
                     {showGifPicker && !recording && (
-                      <div className="px-4 sm:px-6 py-2 border-t border-bord-card bg-bg-pr shrink-0">
+                      <div className="px-4 sm:px-5 py-2 border-t border-bord-pr bg-bg-pr shrink-0">
                         <GiphyPicker
                           onSelect={(url) => void handleSendGif(url)}
                           onClose={() => setShowGifPicker(false)}
@@ -4064,10 +4173,10 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                       </div>
                     )}
 
-                    {/* Composer (100% PHP ChatForm.vue + ChatFormLock.vue + AudioRecorder.vue + MessageReplyPreview.vue parity) */}
+                    {/* Nova Chat Composer (__composer.ejs layout) */}
                     {isGroupMuted || isReadOnlyRoom ? (
-                      <div className="py-4 px-6 pb-[max(1rem,env(safe-area-inset-bottom,0px))] text-center border-t border-bord-card bg-bg-pr shrink-0">
-                        <p className="text-par-s text-red-500 inline-flex items-center justify-center gap-1.5">
+                      <div className="py-4 px-5 pb-[max(1rem,env(safe-area-inset-bottom,0px))] text-center border-t border-bord-pr bg-bg-pr shrink-0">
+                        <p className="text-par-s text-red-900 inline-flex items-center justify-center gap-1.5">
                           <MessageSquareOff className="h-4 w-4 shrink-0" />
                           <span>
                             {isGroupMuted
@@ -4077,130 +4186,250 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                         </p>
                       </div>
                     ) : recording ? (
-                      <div className="bg-bg-pr px-4 sm:px-6 border-t border-t-bord-card shrink-0 pb-[max(0px,env(safe-area-inset-bottom,0px))]">
-                        <div className="flex h-16 items-center">
-                          <div className="w-4/12 sm:w-3/12 inline-flex items-center gap-2">
-                            <span className="size-3 bg-red-900 rounded-full animate-pulse shrink-0" />
-                            <span className="text-par-l text-lab-pr font-normal tabular-nums">
-                              {Math.floor(recordingSeconds / 60)}:{String(recordingSeconds % 60).padStart(2, '0')}
+                      /* Nova Voice Recording Bar */
+                      <div className="border-t border-bord-pr bg-bg-pr px-3 py-3 sm:px-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] shrink-0">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => stopVoiceRecording(true)}
+                            title="Cancel"
+                            aria-label="Cancel recording"
+                            className="size-10 shrink-0 rounded-full inline-flex items-center justify-center text-red-900 hover:bg-red-900/10 cursor-pointer transition-colors"
+                          >
+                            <Trash2 className="size-5" />
+                          </button>
+
+                          <div className="flex h-10 min-w-0 grow items-center gap-2 rounded-3xl bg-fill-qt/75 px-4 text-par-s">
+                            <span className="size-2.5 shrink-0 animate-pulse rounded-full bg-red-900" aria-hidden="true" />
+                            <span className="font-semibold tabular-nums text-lab-pr">
+                              {String(Math.floor(recordingSeconds / 60)).padStart(2, '0')}:
+                              {String(recordingSeconds % 60).padStart(2, '0')}
                             </span>
+                            <span className="text-cap-s text-lab-sc truncate">Recording voice note...</span>
                           </div>
 
-                          <div className="w-5/12 sm:w-6/12 text-center">
-                            <button
-                              type="button"
-                              onClick={() => stopVoiceRecording(true)}
-                              className="text-par-m text-lab-sc hover:text-lab-pr font-normal cursor-pointer transition-colors"
-                            >
-                              Cancel recording
-                            </button>
-                          </div>
-
-                          <div className="w-3/12 flex justify-end">
-                            <button
-                              type="button"
-                              onClick={() => stopVoiceRecording(false)}
-                              title="Send voice note"
-                              aria-label="Send voice note"
-                              className="outline-hidden size-6 text-lab-pr hover:text-brand-900 cursor-pointer transition-colors"
-                            >
-                              <Send className="size-6" strokeWidth={1.8} />
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => stopVoiceRecording(false)}
+                            title="Send voice note"
+                            aria-label="Send voice note"
+                            className="size-10 shrink-0 rounded-full bg-brand-900 text-white inline-flex items-center justify-center hover:opacity-90 cursor-pointer transition-opacity shadow-xs"
+                          >
+                            <Send className="size-5" />
+                          </button>
                         </div>
                       </div>
                     ) : (
-                      <div
-                        className={cn(
-                          'bg-bg-pr px-4 sm:px-6 shrink-0 relative',
-                          replyTo && 'border-t border-t-bord-card'
-                        )}
-                      >
-                        <div className="py-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] relative">
-                          {mentionCandidates.length > 0 && (
-                            <div className="absolute bottom-full left-0 right-0 sm:right-auto sm:w-72 mb-1.5 z-30 rounded-2xl border border-bord-card bg-bg-pr shadow-xl overflow-hidden divide-y divide-bord-pr">
-                              {mentionCandidates.map((cand) => (
-                                <button
-                                  key={cand.user._id}
-                                  type="button"
-                                  onClick={() => {
-                                    setMsgText((prev) =>
-                                      prev.replace(/(?:^|\s)@([a-zA-Z0-9._]*)$/, (full) =>
-                                        full.startsWith(' ')
-                                          ? ` @${cand.user.username} `
-                                          : `@${cand.user.username} `
-                                      )
-                                    );
-                                    messageInputRef.current?.focus();
-                                  }}
-                                  className="w-full flex items-center gap-2.5 px-3 py-2 text-left hover:bg-fill-fv cursor-pointer"
-                                >
-                                  <Avatar src={cand.user.avatar} alt={cand.user.username} size="xs" />
-                                  <div className="min-w-0">
-                                    <p className="text-cap-l font-semibold text-lab-pr truncate">
-                                      {`${cand.user.firstName || ''} ${cand.user.lastName || ''}`.trim() ||
-                                        `@${cand.user.username}`}
-                                    </p>
-                                    <p className="text-[11px] text-lab-sc truncate">@{cand.user.username}</p>
-                                  </div>
-                                </button>
-                              ))}
-                            </div>
-                          )}
-
-                          {/* PHP MessageReplyPreview.vue inline above textarea */}
-                          {replyTo && (() => {
-                            const replyColor = getParticipantColor(replyTo.sender?._id || replyTo.senderId);
-                            const replyAuthor =
-                              `${replyTo.sender?.firstName || ''} ${replyTo.sender?.lastName || ''}`.trim() ||
-                              replyTo.sender?.username ||
-                              'Message';
-                            return (
-                              <div className="mb-3 flex items-center justify-between gap-2">
-                                <div className="flex relative items-stretch overflow-hidden min-w-0 flex-1">
-                                  <div
-                                    className="w-[3px] shrink-0 rounded-xs"
-                                    style={{ backgroundColor: replyColor }}
-                                  />
-                                  <div className="pl-2.5 py-0.5 min-w-0 overflow-hidden">
-                                    <h3
-                                      className="text-cap-l font-semibold leading-none mb-0.5 truncate"
-                                      style={{ color: replyColor }}
-                                    >
-                                      {replyAuthor}
-                                    </h3>
-                                    <p className="text-par-m truncate text-lab-pr2">
-                                      {getMessagePreviewLabel(replyTo)}
-                                    </p>
-                                  </div>
+                      <div className="border-t border-bord-pr bg-bg-pr px-3 py-3 sm:px-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] shrink-0 relative">
+                        {mentionCandidates.length > 0 && (
+                          <div className="absolute bottom-full left-3 right-3 sm:right-auto sm:w-72 mb-1.5 z-30 rounded-2xl border border-bord-pr bg-bg-pr shadow-xl overflow-hidden divide-y divide-bord-tr">
+                            {mentionCandidates.map((cand) => (
+                              <button
+                                key={cand.user._id}
+                                type="button"
+                                onClick={() => {
+                                  setMsgText((prev) =>
+                                    prev.replace(/(?:^|\s)@([a-zA-Z0-9._]*)$/, (full) =>
+                                      full.startsWith(' ')
+                                        ? ` @${cand.user.username} `
+                                        : `@${cand.user.username} `
+                                    )
+                                  );
+                                  messageInputRef.current?.focus();
+                                }}
+                                className="w-full flex items-center gap-2.5 px-3 py-2 text-left hover:bg-fill-qt cursor-pointer"
+                              >
+                                <Avatar src={cand.user.avatar} alt={cand.user.username} size="xs" />
+                                <div className="min-w-0">
+                                  <p className="text-cap-l font-semibold text-lab-pr truncate">
+                                    {`${cand.user.firstName || ''} ${cand.user.lastName || ''}`.trim() ||
+                                      `@${cand.user.username}`}
+                                  </p>
+                                  <p className="text-[11px] text-lab-sc truncate">@{cand.user.username}</p>
                                 </div>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        {/* Nova Inline Reply Bar */}
+                        {replyTo && (() => {
+                          const replyAuthor =
+                            `${replyTo.sender?.firstName || ''} ${replyTo.sender?.lastName || ''}`.trim() ||
+                            replyTo.sender?.username ||
+                            'Message';
+                          return (
+                            <div className="mb-2 flex items-stretch gap-2.5 rounded-xl bg-fill-qt/80 py-1.5 pl-2 pr-1.5">
+                              <span className="w-0.5 shrink-0 rounded-full bg-brand-900" aria-hidden="true" />
+                              <div className="min-w-0 grow self-center">
+                                <div className="flex min-w-0 items-center gap-1 text-[11px] font-semibold text-brand-900">
+                                  <CornerUpLeft className="size-3 shrink-0" aria-hidden="true" />
+                                  <span className="truncate">{replyAuthor}</span>
+                                </div>
+                                <div className="block truncate text-xs text-lab-sc">
+                                  {getMessagePreviewLabel(replyTo)}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setReplyTo(null)}
+                                className="size-6 shrink-0 self-center rounded-full inline-flex items-center justify-center text-lab-sc hover:text-lab-pr hover:bg-fill-sc cursor-pointer"
+                                title="Cancel"
+                                aria-label="Cancel reply"
+                              >
+                                <X className="size-4" />
+                              </button>
+                            </div>
+                          );
+                        })()}
+
+                        {/* Hidden quick photo/video file input */}
+                        <input
+                          ref={quickImageInputRef}
+                          type="file"
+                          accept="image/*,video/*"
+                          disabled={uploadingMedia}
+                          className="hidden"
+                          onChange={(e) => void handleFileUpload(e)}
+                        />
+
+                        {/* Nova 3-part Composer Row: [+] [Pill Input + Emoji] [Mic/Send] */}
+                        <form onSubmit={handleSendText} className="flex items-end gap-1.5 relative">
+                          {/* Left + Attach Menu */}
+                          <div
+                            className="relative shrink-0"
+                            onMouseEnter={handleAttachEnter}
+                            onMouseLeave={handleAttachLeave}
+                          >
+                            <button
+                              type="button"
+                              disabled={uploadingMedia}
+                              onClick={() => {
+                                setShowStickerPicker(false);
+                                setAttachMenuOpen((v) => !v);
+                              }}
+                              className={cn(
+                                'size-10 rounded-full inline-flex items-center justify-center cursor-pointer disabled:opacity-50 transition-colors',
+                                attachMenuOpen
+                                  ? 'bg-brand-900/12 text-brand-900'
+                                  : 'text-lab-sc hover:bg-fill-qt hover:text-brand-900'
+                              )}
+                              title="Attach"
+                              aria-label="Attach"
+                            >
+                              <Plus className="size-5" strokeWidth={2} />
+                            </button>
+
+                            {attachMenuOpen && (
+                              <div
+                                className="absolute bottom-12 left-0 z-40 w-56 max-w-[calc(100vw-2rem)] rounded-2xl border border-bord-pr bg-bg-pr p-1.5 shadow-xl space-y-0.5"
+                                onMouseEnter={handleAttachEnter}
+                                onMouseLeave={handleAttachLeave}
+                              >
+                                <label className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-par-s font-medium text-lab-pr hover:bg-fill-qt cursor-pointer transition-colors">
+                                  <ImageIcon className="size-5 text-green-600 shrink-0" />
+                                  <span>Photos &amp; Videos</span>
+                                  <input
+                                    type="file"
+                                    accept="image/*,video/*"
+                                    disabled={uploadingMedia}
+                                    className="hidden"
+                                    onChange={(e) => {
+                                      setAttachMenuOpen(false);
+                                      void handleFileUpload(e);
+                                    }}
+                                  />
+                                </label>
+
+                                <label className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-par-s font-medium text-lab-pr hover:bg-fill-qt cursor-pointer transition-colors">
+                                  <Paperclip className="size-5 text-sky-600 shrink-0" />
+                                  <span>Files</span>
+                                  <input
+                                    type="file"
+                                    accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.rar"
+                                    disabled={uploadingMedia}
+                                    className="hidden"
+                                    onChange={(e) => {
+                                      setAttachMenuOpen(false);
+                                      void handleFileUpload(e);
+                                    }}
+                                  />
+                                </label>
+
                                 <button
                                   type="button"
-                                  onClick={() => setReplyTo(null)}
-                                  className="size-8 rounded-full inline-flex items-center justify-center text-lab-sc hover:text-lab-pr hover:bg-fill-fv cursor-pointer shrink-0"
-                                  aria-label="Cancel reply"
+                                  disabled={uploadingMedia}
+                                  onClick={() => {
+                                    setAttachMenuOpen(false);
+                                    setShowStickerPicker(false);
+                                    setShowGifPicker(true);
+                                  }}
+                                  className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-par-s font-medium text-lab-pr hover:bg-fill-qt cursor-pointer disabled:opacity-50 transition-colors"
                                 >
-                                  <X className="size-4" />
+                                  <Film className="size-5 text-purple-600 shrink-0" />
+                                  <span>GIFs</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={uploadingMedia}
+                                  onClick={() => {
+                                    setAttachMenuOpen(false);
+                                    setPollQuestion('');
+                                    setPollOptions(['', '']);
+                                    setPollModalOpen(true);
+                                  }}
+                                  className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-par-s font-medium text-lab-pr hover:bg-fill-qt cursor-pointer disabled:opacity-50 transition-colors"
+                                >
+                                  <BarChart2 className="size-5 text-amber-600 shrink-0" />
+                                  <span>Create Poll</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={uploadingMedia || sendingLocation}
+                                  onClick={() => {
+                                    setAttachMenuOpen(false);
+                                    void handleShareLocation();
+                                  }}
+                                  className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-par-s font-medium text-lab-pr hover:bg-fill-qt cursor-pointer disabled:opacity-50 transition-colors"
+                                >
+                                  <MapPin className="size-5 text-rose-600 shrink-0" />
+                                  <span>Share Location</span>
                                 </button>
                               </div>
-                            );
-                          })()}
+                            )}
+                          </div>
 
-                          {/* Hidden quick photo/video file input (PHP ChatForm.vue messageImageFileInput) */}
-                          <input
-                            ref={quickImageInputRef}
-                            type="file"
-                            accept="image/*,video/*"
-                            disabled={uploadingMedia}
-                            className="hidden"
-                            onChange={(e) => void handleFileUpload(e)}
-                          />
+                          {/* Center Pill Textarea + Emoji/Sticker Button */}
+                          <div className="relative flex min-h-10 min-w-0 grow items-end rounded-3xl border border-bord-pr bg-fill-qt/55 pl-4 pr-1.5 transition-colors focus-within:border-brand-900/50 focus-within:bg-bg-pr">
+                            <textarea
+                              ref={messageInputRef}
+                              dir="auto"
+                              rows={1}
+                              value={msgText}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setMsgText(val);
+                                emitTypingChange(val.length > 0);
+                                e.target.style.height = 'auto';
+                                e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`;
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && !e.shiftKey) {
+                                  e.preventDefault();
+                                  if (msgText.trim() && !uploadingMedia) {
+                                    void handleSendText(e as unknown as React.FormEvent);
+                                  }
+                                }
+                              }}
+                              placeholder="Write a message"
+                              className="block max-h-40 w-full resize-none border-0 bg-transparent py-[9px] pr-2 text-[16px] md:text-par-s leading-5 text-lab-pr outline-hidden placeholder:text-lab-sc"
+                            />
 
-                          {/* PHP ChatForm.vue pill-shaped auto-resizing textarea with internal icons */}
-                          <form onSubmit={handleSendText} className="relative leading-none">
-                            {/* Left inside textarea: Emoji & Sticker Picker (PHP face-smile absolute left-3 top-3) */}
+                            {/* Right inside pill: Emoji & Stickers Trigger */}
                             <div
-                              className="absolute left-3 top-3 z-20"
+                              className="relative mb-1 flex shrink-0"
                               onMouseEnter={handleStickerEnter}
                               onMouseLeave={handleStickerLeave}
                             >
@@ -4213,18 +4442,20 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                                   setShowStickerPicker((v) => !v);
                                 }}
                                 className={cn(
-                                  'outline-hidden size-6 inline-flex items-center justify-center cursor-pointer disabled:opacity-60 transition-colors',
-                                  showStickerPicker ? 'text-brand-900' : 'text-lab-pr hover:opacity-75'
+                                  'size-8 rounded-full inline-flex items-center justify-center cursor-pointer disabled:opacity-50 transition-colors',
+                                  showStickerPicker
+                                    ? 'bg-brand-900/12 text-brand-900'
+                                    : 'text-lab-sc hover:bg-fill-tr hover:text-brand-900'
                                 )}
                                 title="Emoji & Stickers"
                                 aria-label="Emoji and stickers"
                               >
-                                <Smile className="size-6" strokeWidth={1.7} />
+                                <Smile className="size-5" strokeWidth={1.75} />
                               </button>
 
                               {showStickerPicker && !recording && (
                                 <div
-                                  className="absolute bottom-9 left-0 z-50 w-[calc(100vw-2rem)] sm:w-[380px] max-w-[380px] h-[380px] sm:h-[430px] rounded-2xl border border-bord-card bg-bg-pr/95 backdrop-blur-md shadow-2xl overflow-hidden"
+                                  className="absolute bottom-11 right-0 z-50 w-[calc(100vw-2rem)] sm:w-[380px] max-w-[380px] h-[380px] sm:h-[430px] rounded-2xl border border-bord-pr bg-bg-pr/95 backdrop-blur-md shadow-2xl overflow-hidden"
                                   onMouseEnter={handleStickerEnter}
                                   onMouseLeave={handleStickerLeave}
                                 >
@@ -4240,200 +4471,41 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                                 </div>
                               )}
                             </div>
+                          </div>
 
-                            {/* PHP ChatForm.vue Textarea */}
-                            <textarea
-                              ref={messageInputRef}
-                              rows={1}
-                              value={msgText}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setMsgText(val);
-                                emitTypingChange(val.length > 0);
-                                e.target.style.height = '48px';
-                                e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`;
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && !e.shiftKey) {
-                                  e.preventDefault();
-                                  if (msgText.trim() && !uploadingMedia) {
-                                    void handleSendText(e as unknown as React.FormEvent);
-                                  }
-                                }
-                              }}
-                              placeholder="Write a message..."
-                              className="block resize-none pl-11 pr-36 pt-2.5 pb-2 leading-normal text-lab-pr font-normal text-par-l bg-bg-pr border border-bord-card w-full h-12 min-h-12 max-h-40 overflow-x-hidden overflow-y-auto rounded-3xl outline-hidden placeholder:text-par-l placeholder:text-lab-sc placeholder:font-normal focus:border-edge-sc transition-colors"
-                            />
-
-                            {/* Right inside textarea: Send OR Image + Attach Menu + Mic (PHP absolute right-4 top-3 flex gap-4) */}
-                            <div className="absolute right-4 top-3 z-20">
-                              <div className="flex items-center gap-3.5 sm:gap-4">
-                                {/* Attachment Popover Trigger (Paperclip — preserves Files, GIFs, Stickers, Poll, Location, Voice) */}
-                                <div
-                                  className="relative shrink-0"
-                                  onMouseEnter={handleAttachEnter}
-                                  onMouseLeave={handleAttachLeave}
-                                >
-                                  <button
-                                    type="button"
-                                    disabled={uploadingMedia}
-                                    onClick={() => setAttachMenuOpen((v) => !v)}
-                                    className={cn(
-                                      'outline-hidden size-6 inline-flex items-center justify-center cursor-pointer disabled:opacity-60 transition-colors',
-                                      attachMenuOpen ? 'text-brand-900' : 'text-lab-pr hover:opacity-75'
-                                    )}
-                                    title="More attachments (Files, GIFs, Polls, Location)"
-                                    aria-label="More attachments"
-                                  >
-                                    <Paperclip className="size-[22px]" strokeWidth={1.7} />
-                                  </button>
-
-                                  {attachMenuOpen && (
-                                    <div
-                                      className="absolute bottom-9 right-0 z-30 w-56 rounded-2xl border border-bord-card bg-bg-pr shadow-xl p-1.5 space-y-0.5"
-                                      onMouseEnter={handleAttachEnter}
-                                      onMouseLeave={handleAttachLeave}
-                                    >
-                                      <label className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-par-s font-medium text-lab-pr hover:bg-fill-fv cursor-pointer">
-                                        <ImageIcon className="h-4 w-4 text-brand-900 shrink-0" strokeWidth={1.75} />
-                                        <span>Photo or Video</span>
-                                        <input
-                                          type="file"
-                                          accept="image/*,video/*"
-                                          disabled={uploadingMedia}
-                                          className="hidden"
-                                          onChange={(e) => {
-                                            setAttachMenuOpen(false);
-                                            void handleFileUpload(e);
-                                          }}
-                                        />
-                                      </label>
-
-                                      <label className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-par-s font-medium text-lab-pr hover:bg-fill-fv cursor-pointer">
-                                        <Paperclip className="h-4 w-4 text-lab-sc shrink-0" strokeWidth={1.75} />
-                                        <span>Attach File</span>
-                                        <input
-                                          type="file"
-                                          accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.rar"
-                                          disabled={uploadingMedia}
-                                          className="hidden"
-                                          onChange={(e) => {
-                                            setAttachMenuOpen(false);
-                                            void handleFileUpload(e);
-                                          }}
-                                        />
-                                      </label>
-
-                                      <button
-                                        type="button"
-                                        disabled={uploadingMedia}
-                                        onClick={() => {
-                                          setAttachMenuOpen(false);
-                                          setShowStickerPicker(false);
-                                          setShowGifPicker(true);
-                                        }}
-                                        className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-par-s font-medium text-lab-pr hover:bg-fill-fv cursor-pointer disabled:opacity-50"
-                                      >
-                                        <Film className="h-4 w-4 text-lab-sc shrink-0" strokeWidth={1.75} />
-                                        <span>GIFs</span>
-                                      </button>
-
-                                      <button
-                                        type="button"
-                                        disabled={uploadingMedia}
-                                        onClick={() => {
-                                          setAttachMenuOpen(false);
-                                          setShowGifPicker(false);
-                                          setShowStickerPicker(true);
-                                        }}
-                                        className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-par-s font-medium text-lab-pr hover:bg-fill-fv cursor-pointer disabled:opacity-50"
-                                      >
-                                        <Smile className="h-4 w-4 text-lab-sc shrink-0" strokeWidth={1.75} />
-                                        <span>Stickers &amp; Emoji</span>
-                                      </button>
-
-                                      <button
-                                        type="button"
-                                        disabled={uploadingMedia}
-                                        onClick={() => {
-                                          setAttachMenuOpen(false);
-                                          setPollQuestion('');
-                                          setPollOptions(['', '']);
-                                          setPollModalOpen(true);
-                                        }}
-                                        className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-par-s font-medium text-lab-pr hover:bg-fill-fv cursor-pointer disabled:opacity-50"
-                                      >
-                                        <BarChart2 className="h-4 w-4 text-lab-sc shrink-0" strokeWidth={1.75} />
-                                        <span>Create Poll</span>
-                                      </button>
-
-                                      <button
-                                        type="button"
-                                        disabled={uploadingMedia || sendingLocation}
-                                        onClick={() => {
-                                          setAttachMenuOpen(false);
-                                          void handleShareLocation();
-                                        }}
-                                        className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-par-s font-medium text-lab-pr hover:bg-fill-fv cursor-pointer disabled:opacity-50"
-                                      >
-                                        <MapPin className="h-4 w-4 text-lab-sc shrink-0" strokeWidth={1.75} />
-                                        <span>Share Location</span>
-                                      </button>
-
-                                      <button
-                                        type="button"
-                                        disabled={uploadingMedia}
-                                        onClick={() => {
-                                          setAttachMenuOpen(false);
-                                          void startVoiceRecording();
-                                        }}
-                                        className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-par-s font-medium text-lab-pr hover:bg-fill-fv cursor-pointer disabled:opacity-50"
-                                      >
-                                        <Mic className="h-4 w-4 text-lab-sc shrink-0" strokeWidth={1.75} />
-                                        <span>Voice Message</span>
-                                      </button>
-                                    </div>
-                                  )}
-                                </div>
-
-                                {msgText.trim() ? (
-                                  <button
-                                    type="submit"
-                                    disabled={uploadingMedia}
-                                    aria-label="Send message"
-                                    title="Send message"
-                                    className="outline-hidden size-6 inline-flex items-center justify-center text-brand-900 hover:opacity-80 cursor-pointer disabled:opacity-50 transition-opacity"
-                                  >
-                                    <Send className="size-6" strokeWidth={1.9} />
-                                  </button>
-                                ) : (
-                                  <>
-                                    <button
-                                      type="button"
-                                      disabled={uploadingMedia}
-                                      onClick={() => quickImageInputRef.current?.click()}
-                                      title="Send photo or video"
-                                      aria-label="Send photo or video"
-                                      className="outline-hidden size-6 inline-flex items-center justify-center text-lab-pr hover:opacity-75 cursor-pointer disabled:opacity-60 transition-opacity"
-                                    >
-                                      <ImageIcon className="size-6" strokeWidth={1.7} />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={uploadingMedia}
-                                      onClick={startVoiceRecording}
-                                      title="Record voice note"
-                                      aria-label="Record voice note"
-                                      className="outline-hidden size-6 inline-flex items-center justify-center text-lab-pr hover:opacity-75 cursor-pointer disabled:opacity-60 transition-opacity"
-                                    >
-                                      <Mic className="size-6" strokeWidth={1.7} />
-                                    </button>
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                          </form>
-                        </div>
+                          {/* Right Animated Mic <-> Primary Send Button */}
+                          <div className="grid shrink-0 *:[grid-area:1/1]">
+                            <button
+                              type="button"
+                              disabled={uploadingMedia}
+                              onClick={startVoiceRecording}
+                              title="Record voice note"
+                              aria-label="Record voice note"
+                              className={cn(
+                                'size-10 rounded-full inline-flex items-center justify-center text-lab-sc hover:bg-fill-qt hover:text-brand-900 cursor-pointer disabled:opacity-50 transition-all duration-200',
+                                msgText.trim()
+                                  ? 'invisible scale-50 rotate-45 opacity-0 pointer-events-none'
+                                  : 'visible scale-100 rotate-0 opacity-100'
+                              )}
+                            >
+                              <Mic className="size-5" strokeWidth={1.75} />
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={uploadingMedia || !msgText.trim()}
+                              title="Send"
+                              aria-label="Send message"
+                              className={cn(
+                                'size-10 rounded-full bg-brand-900 text-white inline-flex items-center justify-center hover:opacity-90 cursor-pointer disabled:opacity-50 shadow-xs transition-all duration-200',
+                                msgText.trim()
+                                  ? 'visible scale-100 rotate-0 opacity-100'
+                                  : 'invisible scale-50 -rotate-45 opacity-0 pointer-events-none'
+                              )}
+                            >
+                              <Send className="size-5" strokeWidth={1.9} />
+                            </button>
+                          </div>
+                        </form>
                       </div>
                     )}
                   </>
