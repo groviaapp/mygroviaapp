@@ -506,93 +506,229 @@ export function AppShell({
                             </div>
                           )}
 
-                          <div className="py-1">
+                          {/* Community */}
+                          <div className="py-1.5">
+                            <p className="px-3.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-lab-tr">
+                              Community
+                            </p>
                             {features?.pages !== false && (
                               <Link
                                 href="/pages"
-                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
                               >
-                                <Flag className="size-4.5 text-lab-sc shrink-0" />
+                                <Flag className="size-4 text-lab-sc shrink-0" />
                                 <span>Pages</span>
                               </Link>
                             )}
                             {features?.groups !== false && (
                               <Link
                                 href="/groups"
-                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
                               >
-                                <UsersRound className="size-4.5 text-lab-sc shrink-0" />
+                                <UsersRound className="size-4 text-lab-sc shrink-0" />
                                 <span>Groups</span>
                               </Link>
                             )}
                             {features?.events !== false && (
                               <Link
                                 href="/events"
-                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
                               >
-                                <Calendar className="size-4.5 text-lab-sc shrink-0" />
+                                <Calendar className="size-4 text-lab-sc shrink-0" />
                                 <span>Events</span>
                               </Link>
                             )}
                             <Link
                               href="/people"
-                              className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
                             >
-                              <Users className="size-4.5 text-lab-sc shrink-0" />
+                              <Users className="size-4 text-lab-sc shrink-0" />
                               <span>People</span>
                             </Link>
+                            {features?.dating !== false && (
+                              <Link
+                                href="/dating"
+                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Heart className="size-4 text-lab-sc shrink-0" />
+                                <span>Dating</span>
+                              </Link>
+                            )}
+                          </div>
+
+                          {/* Media & Entertainment */}
+                          <div className="py-1.5">
+                            <p className="px-3.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-lab-tr">
+                              Media &amp; Play
+                            </p>
                             {features?.reels !== false && (
                               <Link
                                 href="/reels"
-                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
                               >
-                                <Film className="size-4.5 text-lab-sc shrink-0" />
+                                <Film className="size-4 text-lab-sc shrink-0" />
                                 <span>Reels</span>
                               </Link>
                             )}
                             {features?.watch !== false && (
                               <Link
                                 href="/watch"
-                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
                               >
-                                <Tv className="size-4.5 text-lab-sc shrink-0" />
+                                <Tv className="size-4 text-lab-sc shrink-0" />
                                 <span>Watch</span>
+                              </Link>
+                            )}
+                            {features?.liveStreaming !== false && (
+                              <Link
+                                href="/live-stream"
+                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Radio className="size-4 text-lab-sc shrink-0" />
+                                <span>Live Streams</span>
                               </Link>
                             )}
                             {features?.albums !== false && (
                               <Link
                                 href="/albums"
-                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
                               >
-                                <Images className="size-4.5 text-lab-sc shrink-0" />
-                                <span>Albums</span>
+                                <Images className="size-4 text-lab-sc shrink-0" />
+                                <span>Photo Albums</span>
                               </Link>
                             )}
+                            {features?.movies !== false && (
+                              <Link
+                                href="/movies"
+                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Clapperboard className="size-4 text-lab-sc shrink-0" />
+                                <span>Movies</span>
+                              </Link>
+                            )}
+                            {features?.games !== false && (
+                              <Link
+                                href="/games/directory"
+                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Gamepad2 className="size-4 text-lab-sc shrink-0" />
+                                <span>Games Arcade</span>
+                              </Link>
+                            )}
+                          </div>
+
+                          {/* Knowledge */}
+                          <div className="py-1.5">
+                            <p className="px-3.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-lab-tr">
+                              Knowledge
+                            </p>
                             {features?.blogs !== false && (
                               <Link
                                 href="/blogs"
-                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
                               >
-                                <BookOpen className="size-4.5 text-lab-sc shrink-0" />
+                                <BookOpen className="size-4 text-lab-sc shrink-0" />
                                 <span>Blogs</span>
                               </Link>
                             )}
                             {features?.forums !== false && (
                               <Link
                                 href="/forums"
-                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
                               >
-                                <MessageSquare className="size-4.5 text-lab-sc shrink-0" />
+                                <MessageSquare className="size-4 text-lab-sc shrink-0" />
                                 <span>Forums</span>
                               </Link>
                             )}
                             {features?.courses !== false && (
                               <Link
                                 href="/courses"
+                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <GraduationCap className="size-4 text-lab-sc shrink-0" />
+                                <span>Courses</span>
+                              </Link>
+                            )}
+                          </div>
+
+                          {/* Monetization & Deals */}
+                          <div className="py-1.5">
+                            <p className="px-3.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-lab-tr">
+                              Monetization &amp; Deals
+                            </p>
+                            {features?.pro !== false && (
+                              <Link
+                                href="/pro"
+                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Crown className="size-4 text-lab-sc shrink-0" />
+                                <span>Grovia Pro</span>
+                              </Link>
+                            )}
+                            {features?.funding !== false && (
+                              <Link
+                                href="/funding"
+                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <HeartHandshake className="size-4 text-lab-sc shrink-0" />
+                                <span>Crowdfunding</span>
+                              </Link>
+                            )}
+                            {features?.offers !== false && (
+                              <Link
+                                href="/offers"
+                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Tag className="size-4 text-lab-sc shrink-0" />
+                                <span>Deals &amp; Offers</span>
+                              </Link>
+                            )}
+                            {features?.gifts !== false && (
+                              <Link
+                                href="/gifts"
+                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Gift className="size-4 text-lab-sc shrink-0" />
+                                <span>Gifts &amp; Merits</span>
+                              </Link>
+                            )}
+                            {features?.affiliates !== false && (
+                              <Link
+                                href="/affiliates"
+                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Share2 className="size-4 text-lab-sc shrink-0" />
+                                <span>Affiliates</span>
+                              </Link>
+                            )}
+                            {features?.marketplace !== false && user && (
+                              <Link
+                                href="/marketplace/orders"
+                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Package className="size-4 text-lab-sc shrink-0" />
+                                <span>Orders &amp; Reviews</span>
+                              </Link>
+                            )}
+                          </div>
+
+                          <div className="py-1">
+                            {user && features?.businessAccounts !== false && (
+                              <Link
+                                href="/business"
                                 className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
                               >
-                                <GraduationCap className="size-4.5 text-lab-sc shrink-0" />
-                                <span>Courses</span>
+                                <Building2 className="size-4.5 text-lab-sc shrink-0" />
+                                <span>{dict.nav.business}</span>
+                              </Link>
+                            )}
+                            {user && (
+                              <Link
+                                href="/new/story"
+                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <PlusSquare className="size-4.5 text-lab-sc shrink-0" />
+                                <span>Create story</span>
                               </Link>
                             )}
                             {features?.support !== false && (
@@ -601,120 +737,9 @@ export function AppShell({
                                 className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
                               >
                                 <LifeBuoy className="size-4.5 text-lab-sc shrink-0" />
-                                <span>Support</span>
+                                <span>Help &amp; Support</span>
                               </Link>
                             )}
-                            {features?.pro !== false && (
-                              <Link
-                                href="/pro"
-                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Crown className="size-4.5 text-lab-sc shrink-0" />
-                                <span>Grovia Pro</span>
-                              </Link>
-                            )}
-                            {features?.funding !== false && (
-                              <Link
-                                href="/funding"
-                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <HeartHandshake className="size-4.5 text-lab-sc shrink-0" />
-                                <span>Crowdfunding</span>
-                              </Link>
-                            )}
-                            {features?.offers !== false && (
-                              <Link
-                                href="/offers"
-                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Tag className="size-4.5 text-lab-sc shrink-0" />
-                                <span>Deals & Offers</span>
-                              </Link>
-                            )}
-                            {features?.gifts !== false && (
-                              <Link
-                                href="/gifts"
-                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Gift className="size-4.5 text-lab-sc shrink-0" />
-                                <span>Gifts & Merits</span>
-                              </Link>
-                            )}
-                            {features?.affiliates !== false && (
-                              <Link
-                                href="/affiliates"
-                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Share2 className="size-4.5 text-lab-sc shrink-0" />
-                                <span>Affiliates</span>
-                              </Link>
-                            )}
-                            {features?.marketplace !== false && user && (
-                              <Link
-                                href="/marketplace/orders"
-                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Package className="size-4.5 text-lab-sc shrink-0" />
-                                <span>Orders & Reviews</span>
-                              </Link>
-                            )}
-                            {features?.games !== false && (
-                              <Link
-                                href="/games/directory"
-                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Gamepad2 className="size-4.5 text-lab-sc shrink-0" />
-                                <span>Games Arcade</span>
-                              </Link>
-                            )}
-                            {features?.movies !== false && (
-                              <Link
-                                href="/movies"
-                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Clapperboard className="size-4.5 text-lab-sc shrink-0" />
-                                <span>Movies</span>
-                              </Link>
-                            )}
-                            {features?.dating !== false && (
-                              <Link
-                                href="/dating"
-                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Heart className="size-4.5 text-lab-sc shrink-0" />
-                                <span>Dating</span>
-                              </Link>
-                            )}
-                          </div>
-
-                          <div className="py-1">
-                            {user && (
-                              <>
-                                {features?.businessAccounts !== false && (
-                                  <Link
-                                    href="/business"
-                                    className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                                  >
-                                    <Building2 className="size-4.5 text-lab-sc shrink-0" />
-                                    <span>{dict.nav.business}</span>
-                                  </Link>
-                                )}
-                                <Link
-                                  href="/new/story"
-                                  className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                                >
-                                  <PlusSquare className="size-4.5 text-lab-sc shrink-0" />
-                                  <span>Create story</span>
-                                </Link>
-                              </>
-                            )}
-                            <Link
-                              href="/live-stream"
-                              className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                            >
-                              <Radio className="size-4.5 text-lab-sc shrink-0" />
-                              <span>Live streams</span>
-                            </Link>
                           </div>
 
                           <div className="py-1">
@@ -974,272 +999,106 @@ export function AppShell({
         </ActionSheetGroup>
       </ActionSheet>
 
-      {/* Mobile Full Screen Directory HeaderMenu ActionSheet (HeaderMenu.vue) */}
+      {/* Mobile Home Dropdown Menu — Clean Categorized Tiles + Account Actions (zero duplication) */}
       <ActionSheet open={mobileHeaderMenuOpen} onClose={() => setMobileHeaderMenuOpen(false)}>
         <div className="space-y-4">
-          <ActionSheetGroup>
-            {features?.pages !== false && (
-              <ActionSheetItem
-                label="Pages"
-                icon={Flag}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/pages');
-                }}
-              />
-            )}
-            {features?.groups !== false && (
-              <ActionSheetItem
-                label="Groups"
-                icon={UsersRound}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/groups');
-                }}
-              />
-            )}
-            {features?.events !== false && (
-              <ActionSheetItem
-                label="Events"
-                icon={Calendar}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/events');
-                }}
-              />
-            )}
-            <ActionSheetItem
-              label="People"
-              icon={Users}
-              onClick={() => {
-                setMobileHeaderMenuOpen(false);
-                router.push('/people');
-              }}
-            />
-            {features?.reels !== false && (
-              <ActionSheetItem
-                label="Reels"
-                icon={Film}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/reels');
-                }}
-              />
-            )}
-            {features?.watch !== false && (
-              <ActionSheetItem
-                label="Watch"
-                icon={Tv}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/watch');
-                }}
-              />
-            )}
-            {features?.albums !== false && (
-              <ActionSheetItem
-                label="Photo Albums"
-                icon={Images}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/albums');
-                }}
-              />
-            )}
-            {features?.blogs !== false && (
-              <ActionSheetItem
-                label="Blogs"
-                icon={BookOpen}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/blogs');
-                }}
-              />
-            )}
-            {features?.forums !== false && (
-              <ActionSheetItem
-                label="Forums"
-                icon={MessageSquare}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/forums');
-                }}
-              />
-            )}
-            {features?.courses !== false && (
-              <ActionSheetItem
-                label="Courses"
-                icon={GraduationCap}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/courses');
-                }}
-              />
-            )}
-            {features?.support !== false && (
-              <ActionSheetItem
-                label="Help & Support"
-                icon={LifeBuoy}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/support');
-                }}
-              />
-            )}
-            {features?.pro !== false && (
-              <ActionSheetItem
-                label="Grovia Pro"
-                icon={Crown}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/pro');
-                }}
-              />
-            )}
-            {features?.funding !== false && (
-              <ActionSheetItem
-                label="Crowdfunding"
-                icon={HeartHandshake}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/funding');
-                }}
-              />
-            )}
-            {features?.offers !== false && (
-              <ActionSheetItem
-                label="Deals & Offers"
-                icon={Tag}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/offers');
-                }}
-              />
-            )}
-            {features?.gifts !== false && (
-              <ActionSheetItem
-                label="Gifts & Merits"
-                icon={Gift}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/gifts');
-                }}
-              />
-            )}
-            {features?.affiliates !== false && (
-              <ActionSheetItem
-                label="Affiliates"
-                icon={Share2}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/affiliates');
-                }}
-              />
-            )}
-            {features?.marketplace !== false && user && (
-              <ActionSheetItem
-                label="Orders & Reviews"
-                icon={Package}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/marketplace/orders');
-                }}
-              />
-            )}
-            {features?.games !== false && (
-              <ActionSheetItem
-                label="Games Arcade"
-                icon={Gamepad2}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/games/directory');
-                }}
-              />
-            )}
-            {features?.movies !== false && (
-              <ActionSheetItem
-                label="Movies"
-                icon={Clapperboard}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/movies');
-                }}
-              />
-            )}
-            {features?.dating !== false && (
-              <ActionSheetItem
-                label="Dating"
-                icon={Heart}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/dating');
-                }}
-              />
-            )}
-            {features?.liveStreaming !== false && (
-              <ActionSheetItem
-                label="Live Streaming"
-                icon={Radio}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/live-stream');
-                }}
-              />
-            )}
-          </ActionSheetGroup>
+          {[
+            {
+              title: 'Community',
+              items: [
+                features?.pages !== false && { label: 'Pages', href: '/pages', icon: Flag },
+                features?.groups !== false && { label: 'Groups', href: '/groups', icon: UsersRound },
+                features?.events !== false && { label: 'Events', href: '/events', icon: Calendar },
+                { label: 'People', href: '/people', icon: Users },
+                features?.dating !== false && { label: 'Dating', href: '/dating', icon: Heart },
+              ].filter(Boolean) as Array<{ label: string; href: string; icon: React.ComponentType<{ className?: string }> }>,
+            },
+            {
+              title: 'Media & Play',
+              items: [
+                features?.reels !== false && { label: 'Reels', href: '/reels', icon: Film },
+                features?.watch !== false && { label: 'Watch', href: '/watch', icon: Tv },
+                features?.liveStreaming !== false && { label: 'Live', href: '/live-stream', icon: Radio },
+                features?.albums !== false && { label: 'Albums', href: '/albums', icon: Images },
+                features?.movies !== false && { label: 'Movies', href: '/movies', icon: Clapperboard },
+                features?.games !== false && { label: 'Games Arcade', href: '/games/directory', icon: Gamepad2 },
+              ].filter(Boolean) as Array<{ label: string; href: string; icon: React.ComponentType<{ className?: string }> }>,
+            },
+            {
+              title: 'Knowledge',
+              items: [
+                features?.blogs !== false && { label: 'Blogs', href: '/blogs', icon: BookOpen },
+                features?.forums !== false && { label: 'Forums', href: '/forums', icon: MessageSquare },
+                features?.courses !== false && { label: 'Courses', href: '/courses', icon: GraduationCap },
+              ].filter(Boolean) as Array<{ label: string; href: string; icon: React.ComponentType<{ className?: string }> }>,
+            },
+            {
+              title: 'Commerce & Wallet',
+              items: [
+                features?.marketplace !== false && { label: dict.nav.marketplace, href: '/marketplace', icon: ShoppingBag },
+                features?.marketplace !== false && user && { label: 'Orders', href: '/marketplace/orders', icon: Package },
+                features?.jobs !== false && { label: dict.nav.jobs, href: '/jobs', icon: Briefcase },
+                features?.offers !== false && { label: 'Deals & Offers', href: '/offers', icon: Tag },
+                features?.funding !== false && { label: 'Crowdfunding', href: '/funding', icon: HeartHandshake },
+                user && features?.wallet !== false && { label: dict.nav.wallet, href: '/wallet', icon: Wallet },
+                features?.pro !== false && { label: 'Grovia Pro', href: '/pro', icon: Crown },
+                features?.gifts !== false && { label: 'Gifts & Merits', href: '/gifts', icon: Gift },
+                features?.affiliates !== false && { label: 'Affiliates', href: '/affiliates', icon: Share2 },
+              ].filter(Boolean) as Array<{ label: string; href: string; icon: React.ComponentType<{ className?: string }> }>,
+            },
+          ]
+            .filter((section) => section.items.length > 0)
+            .map((section) => (
+              <div key={section.title} className="space-y-2">
+                <p className="px-1 text-cap-s font-semibold uppercase tracking-wider text-lab-sc">
+                  {section.title}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {section.items.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.href}
+                        type="button"
+                        onClick={() => {
+                          setMobileHeaderMenuOpen(false);
+                          router.push(item.href);
+                        }}
+                        className="flex items-center gap-2.5 rounded-xl bg-bg-pr px-3.5 py-3 text-left text-par-s font-semibold text-lab-pr2 hover:bg-fill-qt active:scale-[0.98] transition-all cursor-pointer"
+                      >
+                        <Icon className="size-4.5 text-lab-sc shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
 
-          <ActionSheetGroup>
-            <ActionSheetItem
-              label="Games (Tic-Tac-Toe)"
-              icon={Gamepad2}
-              onClick={() => {
-                setMobileHeaderMenuOpen(false);
-                router.push('/games');
-              }}
-            />
-            {features?.marketplace !== false && (
-              <ActionSheetItem
-                label={dict.nav.marketplace}
-                icon={ShoppingBag}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/marketplace');
-                }}
-              />
-            )}
-            {features?.jobs !== false && (
-              <ActionSheetItem
-                label={dict.nav.jobs}
-                icon={Briefcase}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/jobs');
-                }}
-              />
-            )}
-            <ActionSheetItem
-              label={dict.nav.bookmarks}
-              icon={Bookmark}
-              onClick={() => {
-                setMobileHeaderMenuOpen(false);
-                router.push('/bookmarks');
-              }}
-            />
-            {user && features?.wallet !== false && (
-              <ActionSheetItem
-                label={dict.nav.wallet}
-                icon={Wallet}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  router.push('/wallet');
-                }}
-              />
-            )}
-          </ActionSheetGroup>
-
-          {user && (
+          <div className="space-y-2">
+            <p className="px-1 text-cap-s font-semibold uppercase tracking-wider text-lab-sc">
+              Account &amp; App
+            </p>
             <ActionSheetGroup>
-              {features?.businessAccounts !== false && (
+              <ActionSheetItem
+                label={dict.nav.bookmarks}
+                icon={Bookmark}
+                onClick={() => {
+                  setMobileHeaderMenuOpen(false);
+                  router.push('/bookmarks');
+                }}
+              />
+              {features?.support !== false && (
+                <ActionSheetItem
+                  label="Help & Support"
+                  icon={LifeBuoy}
+                  onClick={() => {
+                    setMobileHeaderMenuOpen(false);
+                    router.push('/support');
+                  }}
+                />
+              )}
+              {user && features?.businessAccounts !== false && (
                 <ActionSheetItem
                   label="Business account"
                   icon={Building2}
@@ -1249,7 +1108,7 @@ export function AppShell({
                   }}
                 />
               )}
-              {isAdmin && (
+              {user && isAdmin && (
                 <ActionSheetItem
                   label="Admin control panel"
                   icon={ShieldCheck}
@@ -1259,15 +1118,25 @@ export function AppShell({
                   }}
                 />
               )}
+              {user && (
+                <ActionSheetItem
+                  label={dict.nav.settings}
+                  icon={Settings}
+                  onClick={() => {
+                    setMobileHeaderMenuOpen(false);
+                    router.push('/settings');
+                  }}
+                />
+              )}
               <ActionSheetItem
-                label={dict.nav.settings}
-                icon={Settings}
+                label={theme === 'dark' ? 'Light theme' : 'Dark theme'}
+                icon={theme === 'dark' ? Sun : Moon}
                 onClick={() => {
+                  toggleTheme();
                   setMobileHeaderMenuOpen(false);
-                  router.push('/settings');
                 }}
               />
-              {bootstrap?.previousAccount && (
+              {user && bootstrap?.previousAccount && (
                 <ActionSheetItem
                   label={`Switch back to @${bootstrap.previousAccount.username}`}
                   icon={RotateCcw}
@@ -1277,22 +1146,16 @@ export function AppShell({
                   }}
                 />
               )}
-              <ActionSheetItem
-                label="Switch account"
-                icon={Users}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  setSwitcherOpen(true);
-                }}
-              />
-              <ActionSheetItem
-                label={theme === 'dark' ? 'Light theme' : 'Dark theme'}
-                icon={theme === 'dark' ? Sun : Moon}
-                onClick={() => {
-                  toggleTheme();
-                  setMobileHeaderMenuOpen(false);
-                }}
-              />
+              {user && (
+                <ActionSheetItem
+                  label="Switch account"
+                  icon={Users}
+                  onClick={() => {
+                    setMobileHeaderMenuOpen(false);
+                    setSwitcherOpen(true);
+                  }}
+                />
+              )}
               {bootstrap?.config?.pwaEnabled !== false && !isPwaInstalled && (
                 <ActionSheetItem
                   label="Install app"
@@ -1303,29 +1166,19 @@ export function AppShell({
                   }}
                 />
               )}
-              <ActionSheetItem
-                label={dict.nav.logout}
-                icon={LogOut}
-                danger
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  logout();
-                }}
-              />
+              {user && (
+                <ActionSheetItem
+                  label={dict.nav.logout}
+                  icon={LogOut}
+                  danger
+                  onClick={() => {
+                    setMobileHeaderMenuOpen(false);
+                    logout();
+                  }}
+                />
+              )}
             </ActionSheetGroup>
-          )}
-          {!user && bootstrap?.config?.pwaEnabled !== false && !isPwaInstalled && (
-            <ActionSheetGroup>
-              <ActionSheetItem
-                label="Install app"
-                icon={Download}
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  void promptPwaInstall();
-                }}
-              />
-            </ActionSheetGroup>
-          )}
+          </div>
         </div>
       </ActionSheet>
 
