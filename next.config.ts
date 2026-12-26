@@ -4,6 +4,23 @@ const nextConfig: NextConfig = {
   compress: true,
   poweredByHeader: false,
   serverExternalPackages: ["sharp"],
+  outputFileTracingExcludes: {
+    "*": [
+      "./public/assets/seed/**/*",
+      "./public/assets/emoji/**/*",
+      "./public/assets/stickers/**/*",
+      "./public/assets/games/**/*",
+      "./worker/**/*",
+      "./realtime/**/*",
+      "./scripts/**/*",
+      "./tests/**/*",
+      "./docs/**/*",
+      "./.data/**/*",
+      "./node_modules/ffmpeg-static/**/*",
+      "./node_modules/wrangler/**/*",
+      "./node_modules/@opennextjs/cloudflare/**/*",
+    ],
+  },
   images: {
     unoptimized: true,
     remotePatterns: [

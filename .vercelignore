@@ -1,0 +1,19 @@
+# Exclude non-runtime files from Vercel deployments to keep deployment storage lean
+public/assets/seed/
+worker/
+realtime/
+scripts/
+tests/
+docs/
+.data/
+.open-next/
+.wrangler/
+coverage/
+tmp/
+wrangler.*
+open-next.config.*
+cloudflare-env.d.ts
+README.md
+AGENTS.md
+*.tsbuildinfo
+*.log
