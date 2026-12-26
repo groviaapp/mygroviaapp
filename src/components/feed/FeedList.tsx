@@ -419,7 +419,6 @@ export function FeedList({
             onClose={() => setComposerOpen(false)}
             title="New publication"
             maxWidthClass="max-w-xl"
-            bodyClassName="p-0"
           >
             <PostComposer
               onCreated={() => {

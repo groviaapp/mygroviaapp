@@ -3,7 +3,6 @@
 import React, { useRef, useState } from 'react';
 import {
   BarChart2,
-  ChevronDown,
   Clock,
   Film,
   Globe,
@@ -250,88 +249,114 @@ export function PostComposer({
         void handleFileSelect(e.dataTransfer.files);
       }}
       className={cn(
-        'w-full max-w-full overflow-x-hidden min-w-0 flex flex-col',
-        fullScreen ? 'flex-1 justify-between h-full' : 'min-h-0'
+        'w-full max-w-full overflow-x-hidden min-w-0',
+        fullScreen ? 'flex-1 flex flex-col justify-between h-full' : 'space-y-3'
       )}
     >
-      {/* Nova Publisher Identity Header (avatar + name + compact privacy pill) */}
-      <div className="flex shrink-0 items-center gap-3 px-4 pt-4 pb-1 sm:px-5">
-        <Avatar src={user.avatar} alt={user.username} verified={user.verified} size="md" className="!size-11 shrink-0" />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-            <h4 className="text-par-s font-semibold text-lab-pr truncate">{displayName}</h4>
-            {feeling && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-fill-qt px-2 py-0.5 text-[11px] font-medium text-lab-pr2">
-                <button
-                  type="button"
-                  onClick={() => setShowFeelingPicker(true)}
-                  className="inline-flex items-center gap-1 cursor-pointer hover:underline"
-                >
-                  <span>{feeling.emoji}</span>
-                  <span>
-                    {feeling.type === 'feeling' ? `Feeling ${feeling.label}` : feeling.label}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFeeling(null)}
-                  className="ml-0.5 text-lab-sc hover:text-lab-pr cursor-pointer"
-                  aria-label="Clear feeling"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            )}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-            <button
-              type="button"
-              onClick={() =>
-                setAudience((prev) =>
-                  prev === 'public' ? 'followers' : prev === 'followers' ? 'only_me' : 'public'
-                )
-              }
-              className="inline-flex items-center gap-1 rounded-full border border-bord-pr bg-fill-qt/65 hover:bg-fill-qt px-2.5 py-0.5 text-cap-s font-medium text-lab-pr2 cursor-pointer transition-colors"
-              title="Change who can see this post"
-            >
-              {audience === 'public' ? (
-                <Globe className="h-3 w-3 text-lab-sc" />
-              ) : audience === 'followers' ? (
-                <Users className="h-3 w-3 text-lab-sc" />
-              ) : (
-                <Lock className="h-3 w-3 text-lab-sc" />
-              )}
-              <span>
-                {audience === 'public'
-                  ? 'Public'
-                  : audience === 'followers'
-                    ? 'Followers'
-                    : 'Only me'}
-              </span>
-              <ChevronDown className="h-3 w-3 text-lab-tr" />
-            </button>
-            {commentsDisabled && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-fill-qt px-2 py-0.5 text-[11px] text-lab-sc">
-                <MessageSquareOff className="h-3 w-3" /> Comments off
-              </span>
-            )}
-            {isAiGenerated && (
-              <span className="inline-flex items-center rounded-full bg-fill-qt px-2 py-0.5 text-[11px] text-lab-sc font-medium">
-                AI generated
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Main Scrollable Editor & Attachments Body (Nova publisher-message + publisher-slider) */}
+      {/* Main Editor Body */}
       <div
         className={cn(
-          'min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-3 sm:px-5 space-y-2.5',
-          fullScreen && 'flex flex-col'
+          'min-w-0',
+          fullScreen ? 'flex-1 overflow-y-auto overflow-x-hidden px-5 py-4 flex flex-col gap-3' : 'flex gap-2.5'
         )}
       >
-        <div className={cn('min-w-0 space-y-2.5', fullScreen && 'flex-1 flex flex-col')}>
+        {!fullScreen && (
+          <div className="shrink-0">
+            <Avatar src={user.avatar} alt={user.username} verified={user.verified} size="sm" />
+          </div>
+        )}
+
+        <div className={cn('flex-1 min-w-0 space-y-2.5', fullScreen && 'flex flex-col')}>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            {!fullScreen ? (
+              <div className="flex items-center gap-2 min-w-0">
+                <h4 className="text-par-m font-semibold text-lab-pr2 truncate">{displayName}</h4>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAudience((prev) =>
+                      prev === 'public' ? 'followers' : prev === 'followers' ? 'only_me' : 'public'
+                    )
+                  }
+                  className="inline-flex items-center gap-1 rounded-full bg-fill-qt hover:bg-fill-tr px-2.5 py-0.5 text-cap-s font-semibold text-lab-sc cursor-pointer transition-colors"
+                  title="Change who can see this post"
+                >
+                  {audience === 'public' ? (
+                    <Globe className="h-3 w-3" />
+                  ) : audience === 'followers' ? (
+                    <Users className="h-3 w-3" />
+                  ) : (
+                    <Lock className="h-3 w-3" />
+                  )}
+                  <span>
+                    {audience === 'public'
+                      ? 'Public'
+                      : audience === 'followers'
+                        ? 'Followers'
+                        : 'Only me'}
+                  </span>
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() =>
+                  setAudience((prev) =>
+                    prev === 'public' ? 'followers' : prev === 'followers' ? 'only_me' : 'public'
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3 py-1 text-cap-l font-semibold text-lab-pr2 cursor-pointer transition-colors"
+              >
+                {audience === 'public' ? (
+                  <Globe className="h-3.5 w-3.5" />
+                ) : audience === 'followers' ? (
+                  <Users className="h-3.5 w-3.5" />
+                ) : (
+                  <Lock className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {audience === 'public'
+                    ? 'Public'
+                    : audience === 'followers'
+                      ? 'Followers only'
+                      : 'Only me'}
+                </span>
+              </button>
+            )}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {feeling && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-fill-qt px-2.5 py-0.5 text-cap-s font-medium text-lab-pr2">
+                  <button
+                    type="button"
+                    onClick={() => setShowFeelingPicker(true)}
+                    className="inline-flex items-center gap-1 cursor-pointer hover:underline"
+                  >
+                    <span>{feeling.emoji}</span>
+                    <span>
+                      {feeling.type === 'feeling' ? `Feeling ${feeling.label}` : feeling.label}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFeeling(null)}
+                    className="ml-0.5 text-lab-sc hover:text-lab-pr cursor-pointer"
+                    aria-label="Clear feeling"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              )}
+              {commentsDisabled && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-fill-qt px-2 py-0.5 text-cap-s text-lab-sc">
+                  <MessageSquareOff className="h-3 w-3" /> Comments off
+                </span>
+              )}
+              {isAiGenerated && (
+                <span className="text-cap-s text-lab-sc font-medium shrink-0">AI generated</span>
+              )}
+            </div>
+          </div>
+
           {showTitle && (
             <input
               type="text"
@@ -349,7 +374,7 @@ export function PostComposer({
             </div>
           ) : activeBgPreset ? (
             <div
-              className="rounded-2xl px-6 py-8 min-h-[210px] flex items-center justify-center transition-all"
+              className="rounded-2xl p-6 min-h-[168px] flex items-center justify-center transition-all"
               style={{ background: activeBgPreset.background, color: activeBgPreset.textColor }}
             >
               <textarea
@@ -697,50 +722,50 @@ export function PostComposer({
 
       <div
         className={cn(
-          'shrink-0 border-t border-bord-pr bg-bg-pr',
+          'shrink-0',
           fullScreen
-            ? 'px-4 pt-2.5 pb-[max(0.85rem,env(safe-area-inset-bottom))] pb-safe-standalone'
-            : 'px-3.5 py-2.5 sm:px-4'
+            ? 'px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] pb-safe-standalone border-t border-bord-tr/60 bg-bg-pr space-y-2'
+            : 'pt-2 border-t border-bord-pr space-y-2.5'
         )}
       >
         <div className="flex items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-0.5 min-w-0">
+          <div className="flex items-center gap-1 min-w-0">
             <button
               type="button"
               onClick={() => triggerPicker('image/*')}
-              className="size-9 rounded-xl flex items-center justify-center text-lab-pr3 hover:text-lab-pr hover:bg-fill-qt transition-colors cursor-pointer shrink-0"
+              className="size-9 rounded-full flex items-center justify-center text-lab-pr3 hover:text-lab-pr hover:bg-fill-tr transition-colors cursor-pointer shrink-0"
               title="Add photo"
               aria-label="Add photo"
             >
-              <ImageIcon className="h-5 w-5" />
+              <ImageIcon className="h-[19px] w-[19px]" />
             </button>
             <button
               type="button"
               onClick={() => triggerPicker('video/*')}
-              className="size-9 rounded-xl flex items-center justify-center text-lab-pr3 hover:text-lab-pr hover:bg-fill-qt transition-colors cursor-pointer shrink-0"
+              className="size-9 rounded-full flex items-center justify-center text-lab-pr3 hover:text-lab-pr hover:bg-fill-tr transition-colors cursor-pointer shrink-0"
               title="Add video"
               aria-label="Add video"
             >
-              <Video className="h-5 w-5" />
+              <Video className="h-[19px] w-[19px]" />
             </button>
             <button
               type="button"
               onClick={() => setShowPoll((v) => !v)}
               className={cn(
-                'size-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0',
-                showPoll ? 'bg-fill-sc text-lab-pr' : 'text-lab-pr3 hover:text-lab-pr hover:bg-fill-qt'
+                'size-9 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0',
+                showPoll ? 'bg-fill-sc text-lab-pr' : 'text-lab-pr3 hover:text-lab-pr hover:bg-fill-tr'
               )}
               title="Create poll"
               aria-label="Create poll"
             >
-              <BarChart2 className="h-5 w-5" />
+              <BarChart2 className="h-[19px] w-[19px]" />
             </button>
             <button
               type="button"
               onClick={() => setShowGif((v) => !v)}
               className={cn(
-                'h-9 px-2.5 rounded-xl flex items-center justify-center transition-colors cursor-pointer text-cap-s font-bold shrink-0',
-                showGif ? 'bg-fill-sc text-lab-pr' : 'text-lab-pr3 hover:text-lab-pr hover:bg-fill-qt'
+                'h-9 px-2.5 rounded-full flex items-center justify-center transition-colors cursor-pointer text-cap-s font-bold shrink-0',
+                showGif ? 'bg-fill-sc text-lab-pr' : 'text-lab-pr3 hover:text-lab-pr hover:bg-fill-tr'
               )}
               title="Add GIF"
               aria-label="Add GIF"
@@ -751,7 +776,7 @@ export function PostComposer({
               type="button"
               onClick={() => setMoreMenuOpen(true)}
               className={cn(
-                'relative size-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0',
+                'relative size-9 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0',
                 moreMenuOpen ||
                   showTitle ||
                   showLocation ||
@@ -765,15 +790,15 @@ export function PostComposer({
                   isSensitive ||
                   isAiGenerated
                   ? 'bg-fill-sc text-lab-pr'
-                  : 'text-lab-pr3 hover:text-lab-pr hover:bg-fill-qt'
+                  : 'text-lab-pr3 hover:text-lab-pr hover:bg-fill-tr'
               )}
               title="More publication options"
               aria-label="More publication options"
             >
               {aiLoading ? (
-                <Loader2 className="h-5 w-5 animate-spin" />
+                <Loader2 className="h-[19px] w-[19px] animate-spin" />
               ) : (
-                <MoreHorizontal className="h-5 w-5" />
+                <MoreHorizontal className="h-[19px] w-[19px]" />
               )}
               {(showTitle ||
                 showLocation ||
@@ -799,11 +824,15 @@ export function PostComposer({
             size="sm"
             loading={submitting}
             disabled={submitting || uploadProgress !== null}
-            className="h-9 min-w-24 px-5 shrink-0"
+            className="shrink-0"
           >
             <Send className="h-3.5 w-3.5" /> {dict.feed.publish}
           </Button>
         </div>
+
+        <p className="text-cap-s text-lab-sc leading-normal">
+          Everyone who can view your profile will see this publication in their timeline.
+        </p>
       </div>
 
       {/* Portaled responsive Post Options overlay (bottom sheet on mobile, crisp modal on desktop) */}

@@ -23,12 +23,13 @@ const SIZE_CLASSES: Record<NonNullable<AvatarProps['size']>, string> = {
   xl: 'h-24 w-24 text-title-2',
 };
 
-export const DEFAULT_AVATAR_URL = '/assets/avatars/default-avatar.png';
+export const DEFAULT_AVATAR_URL = '/assets/avatars/placeholder.jpg';
 
 export function normalizeAvatarSrc(src?: string | null): string {
   const resolved = resolveMediaUrl(src);
   if (!resolved) return DEFAULT_AVATAR_URL;
   if (
+    resolved === '/assets/avatars/default-avatar.png' ||
     resolved === '/assets/avatars/default.png' ||
     resolved === '/assets/avatars/default' ||
     resolved.endsWith('/blank_profile.png') ||
