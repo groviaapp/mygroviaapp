@@ -2,12 +2,9 @@
 
 import React, { useRef, useState } from 'react';
 import {
-  AlertTriangle,
   BarChart2,
-  Bot,
   Clock,
   Film,
-  FileText,
   Globe,
   Image as ImageIcon,
   Loader2,
@@ -15,11 +12,8 @@ import {
   MapPin,
   MessageSquareOff,
   MoreHorizontal,
-  Music,
-  Palette,
   Plus,
   Send,
-  Smile,
   Trash2,
   Users,
   Video,
@@ -27,16 +21,16 @@ import {
 } from 'lucide-react';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { Modal } from '@/components/ui/modal';
 import { useApp } from '@/components/providers/AppContext';
 import { useToast } from '@/components/providers/ToastProvider';
 import { apiFetch, uploadFileToR2, UploadedMediaResult } from '@/lib/api-client';
 import { resolveMediaUrl } from '@/lib/media-url';
 import { GiphyAttribution, GiphyPicker } from '@/components/feed/GiphyPicker';
+import { FeelingPickerModal } from '@/components/feed/FeelingPickerModal';
+import { PostOptionsModal } from '@/components/feed/PostOptionsModal';
 import {
   getPostBackgroundPreset,
   POST_BACKGROUND_PRESETS,
-  POST_FEELING_OPTIONS,
   PostFeelingOption,
 } from '@/lib/post-presets';
 import { cn } from '@/lib/utils';
@@ -332,10 +326,16 @@ export function PostComposer({
             <div className="flex items-center gap-1.5 flex-wrap">
               {feeling && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-fill-qt px-2.5 py-0.5 text-cap-s font-medium text-lab-pr2">
-                  <span>{feeling.emoji}</span>
-                  <span>
-                    {feeling.type === 'feeling' ? `Feeling ${feeling.label}` : feeling.label}
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowFeelingPicker(true)}
+                    className="inline-flex items-center gap-1 cursor-pointer hover:underline"
+                  >
+                    <span>{feeling.emoji}</span>
+                    <span>
+                      {feeling.type === 'feeling' ? `Feeling ${feeling.label}` : feeling.label}
+                    </span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => setFeeling(null)}
@@ -432,46 +432,6 @@ export function PostComposer({
                   aria-label={preset.label}
                 />
               ))}
-            </div>
-          )}
-
-          {/* Feeling / Activity Selector */}
-          {showFeelingPicker && (
-            <div className="rounded-2xl border border-bord-pr bg-fill-fv/50 p-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-cap-l font-semibold text-lab-pr">Feeling / Activity</span>
-                <button
-                  type="button"
-                  onClick={() => setShowFeelingPicker(false)}
-                  className="text-lab-tr hover:text-lab-pr cursor-pointer"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {POST_FEELING_OPTIONS.map((opt) => {
-                  const selected = feeling?.label === opt.label && feeling?.type === opt.type;
-                  return (
-                    <button
-                      key={`${opt.type}-${opt.label}`}
-                      type="button"
-                      onClick={() => {
-                        setFeeling(selected ? null : opt);
-                        setShowFeelingPicker(false);
-                      }}
-                      className={cn(
-                        'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-cap-s font-medium cursor-pointer transition-colors',
-                        selected
-                          ? 'bg-lab-pr2 text-bg-pr'
-                          : 'bg-bg-pr border border-bord-pr text-lab-pr2 hover:bg-fill-qt'
-                      )}
-                    >
-                      <span>{opt.emoji}</span>
-                      <span>{opt.type === 'feeling' ? `Feeling ${opt.label}` : opt.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
             </div>
           )}
 
@@ -816,7 +776,7 @@ export function PostComposer({
               type="button"
               onClick={() => setMoreMenuOpen(true)}
               className={cn(
-                'size-9 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0',
+                'relative size-9 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0',
                 moreMenuOpen ||
                   showTitle ||
                   showLocation ||
@@ -840,6 +800,21 @@ export function PostComposer({
               ) : (
                 <MoreHorizontal className="h-[19px] w-[19px]" />
               )}
+              {(showTitle ||
+                showLocation ||
+                showBgPicker ||
+                Boolean(backgroundPreset) ||
+                Boolean(feeling) ||
+                showSchedule ||
+                showMonetize ||
+                commentsDisabled ||
+                isSensitive ||
+                isAiGenerated) && (
+                <span
+                  aria-hidden="true"
+                  className="absolute right-1.5 top-1.5 size-2 rounded-full bg-brand-900 ring-2 ring-bg-pr"
+                />
+              )}
             </button>
           </div>
 
@@ -860,246 +835,55 @@ export function PostComposer({
         </p>
       </div>
 
-      {/* Mobile-safe More Options Modal (never clipped by overflow containers) */}
-      <Modal
+      {/* Portaled responsive Post Options overlay (bottom sheet on mobile, crisp modal on desktop) */}
+      <PostOptionsModal
         open={moreMenuOpen}
         onClose={() => setMoreMenuOpen(false)}
-        title="Post options"
-        maxWidthClass="max-w-md"
-        bodyClassName="p-3 sm:p-4 space-y-4"
-      >
-        <div className="space-y-1">
-          <p className="px-3 text-cap-s font-semibold uppercase tracking-wider text-lab-tr">
-            Attachments &amp; Style
-          </p>
-          <div className="divide-y divide-bord-tr/60 rounded-2xl border border-bord-pr overflow-hidden bg-bg-pr">
-            <button
-              type="button"
-              onClick={() => {
-                setMoreMenuOpen(false);
-                triggerPicker('audio/*');
-              }}
-              className="w-full px-4 py-3 text-left text-par-s font-medium text-lab-pr hover:bg-fill-qt flex items-center gap-3 cursor-pointer"
-            >
-              <Music className="h-4.5 w-4.5 text-lab-sc shrink-0" />
-              <span>Attach audio</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMoreMenuOpen(false);
-                triggerPicker('.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.rar');
-              }}
-              className="w-full px-4 py-3 text-left text-par-s font-medium text-lab-pr hover:bg-fill-qt flex items-center gap-3 cursor-pointer"
-            >
-              <FileText className="h-4.5 w-4.5 text-lab-sc shrink-0" />
-              <span>Attach document</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setShowBgPicker((v) => !v);
-                setShowFeelingPicker(false);
-                setMoreMenuOpen(false);
-              }}
-              className="w-full px-4 py-3 text-left text-par-s font-medium text-lab-pr hover:bg-fill-qt flex items-center justify-between gap-3 cursor-pointer"
-            >
-              <span className="flex items-center gap-3">
-                <Palette className="h-4.5 w-4.5 text-lab-sc shrink-0" />
-                <span>Colored background</span>
-              </span>
-              {(showBgPicker || backgroundPreset) && (
-                <span className="text-cap-s font-semibold text-brand-900">Active</span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setShowFeelingPicker((v) => !v);
-                setShowBgPicker(false);
-                setMoreMenuOpen(false);
-              }}
-              className="w-full px-4 py-3 text-left text-par-s font-medium text-lab-pr hover:bg-fill-qt flex items-center justify-between gap-3 cursor-pointer"
-            >
-              <span className="flex items-center gap-3">
-                <Smile className="h-4.5 w-4.5 text-lab-sc shrink-0" />
-                <span>Feeling or activity</span>
-              </span>
-              {feeling && (
-                <span className="text-cap-s font-semibold text-brand-900 truncate max-w-[120px]">
-                  {feeling.emoji} {feeling.label}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setShowTitle((v) => !v);
-                setMoreMenuOpen(false);
-              }}
-              className="w-full px-4 py-3 text-left text-par-s font-medium text-lab-pr hover:bg-fill-qt flex items-center justify-between gap-3 cursor-pointer"
-            >
-              <span>{showTitle ? 'Hide headline' : 'Add headline'}</span>
-              <span className="text-cap-s font-bold text-lab-sc">H1</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setShowLocation((v) => !v);
-                setMoreMenuOpen(false);
-              }}
-              className="w-full px-4 py-3 text-left text-par-s font-medium text-lab-pr hover:bg-fill-qt flex items-center justify-between gap-3 cursor-pointer"
-            >
-              <span className="flex items-center gap-3">
-                <MapPin className="h-4.5 w-4.5 text-lab-sc shrink-0" />
-                <span>{showLocation ? 'Remove location' : 'Add location'}</span>
-              </span>
-            </button>
-          </div>
-        </div>
+        showTitle={showTitle}
+        showLocation={showLocation}
+        location={location}
+        showBgPicker={showBgPicker}
+        backgroundPreset={backgroundPreset}
+        feeling={feeling}
+        showSchedule={showSchedule}
+        scheduledAt={scheduledAt}
+        showMonetize={showMonetize}
+        commentsDisabled={commentsDisabled}
+        isSensitive={isSensitive}
+        isAiGenerated={isAiGenerated}
+        aiComposeEnabled={Boolean(bootstrap?.config?.features?.aiComposeEnabled)}
+        aiLoading={aiLoading}
+        onPickAudio={() => triggerPicker('audio/*')}
+        onPickDocument={() =>
+          triggerPicker('.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.rar')
+        }
+        onToggleBackground={() => {
+          setShowBgPicker((v) => !v);
+          setShowFeelingPicker(false);
+        }}
+        onOpenFeeling={() => {
+          setShowBgPicker(false);
+          setShowFeelingPicker(true);
+        }}
+        onToggleHeadline={() => setShowTitle((v) => !v)}
+        onToggleLocation={() => setShowLocation((v) => !v)}
+        onToggleSchedule={() => setShowSchedule((v) => !v)}
+        onToggleMonetize={() => setShowMonetize((v) => !v)}
+        onToggleCommentsDisabled={() => setCommentsDisabled((v) => !v)}
+        onToggleSensitive={() => setIsSensitive((v) => !v)}
+        onToggleAiGenerated={() => setIsAiGenerated((v) => !v)}
+        onAiAssist={(mode) => {
+          void handleAiAssist(mode);
+        }}
+      />
 
-        <div className="space-y-1">
-          <p className="px-3 text-cap-s font-semibold uppercase tracking-wider text-lab-tr">
-            Publishing &amp; Controls
-          </p>
-          <div className="divide-y divide-bord-tr/60 rounded-2xl border border-bord-pr overflow-hidden bg-bg-pr">
-            <button
-              type="button"
-              onClick={() => {
-                setShowSchedule((v) => !v);
-                setMoreMenuOpen(false);
-              }}
-              className="w-full px-4 py-3 text-left text-par-s font-medium text-lab-pr hover:bg-fill-qt flex items-center justify-between gap-3 cursor-pointer"
-            >
-              <span className="flex items-center gap-3">
-                <Clock className="h-4.5 w-4.5 text-lab-sc shrink-0" />
-                <span>{showSchedule ? 'Clear schedule' : 'Schedule post'}</span>
-              </span>
-              {showSchedule && (
-                <span className="text-cap-s font-semibold text-brand-900">On</span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setCommentsDisabled((v) => !v);
-                setMoreMenuOpen(false);
-              }}
-              className="w-full px-4 py-3 text-left text-par-s font-medium text-lab-pr hover:bg-fill-qt flex items-center justify-between gap-3 cursor-pointer"
-            >
-              <span className="flex items-center gap-3">
-                <MessageSquareOff className="h-4.5 w-4.5 text-lab-sc shrink-0" />
-                <span>{commentsDisabled ? 'Enable comments' : 'Disable comments'}</span>
-              </span>
-              {commentsDisabled && (
-                <span className="text-cap-s font-semibold text-brand-900">Off</span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setShowMonetize((v) => !v);
-                setMoreMenuOpen(false);
-              }}
-              className="w-full px-4 py-3 text-left text-par-s font-medium text-lab-pr hover:bg-fill-qt flex items-center justify-between gap-3 cursor-pointer"
-            >
-              <span className="flex items-center gap-3">
-                <Lock className="h-4.5 w-4.5 text-lab-sc shrink-0" />
-                <span>{showMonetize ? 'Remove paywall' : 'Paid / Subscriber-only'}</span>
-              </span>
-              {showMonetize && (
-                <span className="text-cap-s font-semibold text-brand-900">On</span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setIsSensitive((v) => !v);
-                setMoreMenuOpen(false);
-              }}
-              className="w-full px-4 py-3 text-left text-par-s font-medium text-lab-pr hover:bg-fill-qt flex items-center justify-between gap-3 cursor-pointer"
-            >
-              <span className="flex items-center gap-3">
-                <AlertTriangle
-                  className={cn('h-4.5 w-4.5 shrink-0', isSensitive ? 'text-red-900' : 'text-lab-sc')}
-                />
-                <span>{isSensitive ? 'Unmark sensitive' : 'Mark sensitive content'}</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setIsAiGenerated((v) => !v);
-                setMoreMenuOpen(false);
-              }}
-              className="w-full px-4 py-3 text-left text-par-s font-medium text-lab-pr hover:bg-fill-qt flex items-center justify-between gap-3 cursor-pointer"
-            >
-              <span className="flex items-center gap-3">
-                <Bot className="h-4.5 w-4.5 text-lab-sc shrink-0" />
-                <span>{isAiGenerated ? 'Unmark AI generated' : 'Mark as AI generated'}</span>
-              </span>
-            </button>
-          </div>
-        </div>
-
-        {bootstrap?.config?.features?.aiComposeEnabled && (
-          <div className="space-y-1">
-            <p className="px-3 text-cap-s font-semibold uppercase tracking-wider text-lab-tr">
-              AI Writing Assistant
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={aiLoading}
-                onClick={() => {
-                  setMoreMenuOpen(false);
-                  void handleAiAssist('draft');
-                }}
-              >
-                Draft from topic
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={aiLoading}
-                onClick={() => {
-                  setMoreMenuOpen(false);
-                  void handleAiAssist('improve');
-                }}
-              >
-                Improve writing
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={aiLoading}
-                onClick={() => {
-                  setMoreMenuOpen(false);
-                  void handleAiAssist('hashtags');
-                }}
-              >
-                Add hashtags
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={aiLoading}
-                onClick={() => {
-                  setMoreMenuOpen(false);
-                  void handleAiAssist('summary');
-                }}
-              >
-                Summarize draft
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      {/* Social-Node Nova Feeling & Activity Modal */}
+      <FeelingPickerModal
+        open={showFeelingPicker}
+        value={feeling}
+        onSelect={(next) => setFeeling(next)}
+        onClose={() => setShowFeelingPicker(false)}
+      />
     </form>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -12,6 +13,7 @@ interface ModalProps {
   children: React.ReactNode;
   maxWidthClass?: string;
   bodyClassName?: string;
+  zIndexClass?: string;
 }
 
 export function Modal({
@@ -22,6 +24,7 @@ export function Modal({
   children,
   maxWidthClass = 'max-w-lg',
   bodyClassName,
+  zIndexClass = 'z-[110]',
 }: ModalProps) {
   React.useEffect(() => {
     if (!open) return;
@@ -32,10 +35,15 @@ export function Modal({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
-  return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] sm:p-4 bg-black/55 backdrop-blur-xs overflow-x-hidden">
+  return createPortal(
+    <div
+      className={cn(
+        'fixed inset-0 flex items-center justify-center pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] sm:p-4 bg-black/55 backdrop-blur-xs overflow-x-hidden',
+        zIndexClass
+      )}
+    >
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
       <div
         role="dialog"
@@ -63,6 +71,7 @@ export function Modal({
           {children}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

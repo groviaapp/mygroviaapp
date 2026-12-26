@@ -79,6 +79,10 @@ const PushNotificationPrompt = dynamic(
   () => import('@/components/notifications/PushNotificationPrompt').then((m) => m.PushNotificationPrompt),
   { ssr: false }
 );
+const ContactsSidebar = dynamic(
+  () => import('./ContactsSidebar').then((m) => m.ContactsSidebar),
+  { ssr: false }
+);
 
 export function AppShell({
   children,
@@ -309,6 +313,16 @@ export function AppShell({
     propsViewportLocked ??
     (Boolean(fullWidth) && Boolean(hideDesktopSidebar) && Boolean(hideMobileChrome));
 
+  const showContactsSidebar =
+    Boolean(user) &&
+    !hideDesktopSidebar &&
+    !viewportLocked &&
+    !pathname.startsWith('/messenger') &&
+    !pathname.startsWith('/reels') &&
+    !pathname.startsWith('/admin') &&
+    !pathname.startsWith('/auth') &&
+    !pathname.startsWith('/onboarding');
+
   // Strictly lock viewport to prevent document-level scrolling on desktop & mobile in locked mode
   useEffect(() => {
     if (!viewportLocked || typeof document === 'undefined') return;
@@ -411,7 +425,13 @@ export function AppShell({
         </main>
       ) : (
         /* Centered Desktop Application Layout (Balanced Left & Right Margins) */
-        <div className={cn('w-full flex justify-center', viewportLocked ? 'h-full flex-1 min-h-0' : 'min-h-screen')}>
+        <div
+          className={cn(
+            'w-full flex justify-center',
+            viewportLocked ? 'h-full flex-1 min-h-0' : 'min-h-screen',
+            showContactsSidebar && 'min-[1200px]:pr-[4.7rem]'
+          )}
+        >
           <div className={cn('w-full flex', fullWidth ? 'max-w-full h-full' : 'max-w-[1260px] xl:max-w-[1300px] justify-center')}>
             {/* Desktop Sticky Left Sidebar (Centered with Layout) */}
             {!hideDesktopSidebar && (
@@ -1186,6 +1206,7 @@ export function AppShell({
         </div>
       </ActionSheet>
 
+      {showContactsSidebar && <ContactsSidebar />}
       <Soundbar />
       <PushNotificationPrompt />
       <DeviceSwitcherOverlay />

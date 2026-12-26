@@ -714,6 +714,13 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
     const qsParams = new URLSearchParams(window.location.search);
     const reqTab = qsParams.get('tab');
     const joinCode = qsParams.get('joinGroup');
+    if (qsParams.get('new') === '1') {
+      const t = setTimeout(() => {
+        setNewChatMode('direct');
+        setNewChatOpen(true);
+      }, 0);
+      return () => clearTimeout(t);
+    }
     if (reqTab === 'discover' || reqTab === 'groups' || reqTab === 'invites' || reqTab === 'archive') {
       const t = setTimeout(() => setTab(reqTab), 0);
       return () => clearTimeout(t);

@@ -67,19 +67,130 @@ export interface PostFeelingOption {
   emoji: string;
 }
 
+export interface FeelingActionItem {
+  action: string;
+  text: string;
+  emoji: string;
+  placeholder: string;
+  isFeeling?: boolean;
+}
+
+export interface FeelingTypeItem {
+  key: string;
+  text: string;
+  emoji: string;
+}
+
+/**
+ * Exact Social-Node Nova publisher action list (`_publisher.ejs` -> `#feelings-menu`).
+ */
+export const POST_FEELING_ACTIONS: FeelingActionItem[] = [
+  {
+    action: 'Feeling',
+    text: 'Feeling',
+    emoji: '😊',
+    placeholder: 'How are you feeling?',
+    isFeeling: true,
+  },
+  {
+    action: 'Watching',
+    text: 'Watching',
+    emoji: '🎬',
+    placeholder: 'What are you watching?',
+  },
+  {
+    action: 'Playing',
+    text: 'Playing',
+    emoji: '🎮',
+    placeholder: 'What are you playing?',
+  },
+  {
+    action: 'Listening to',
+    text: 'Listening to',
+    emoji: '🎧',
+    placeholder: 'What are you listening to?',
+  },
+  {
+    action: 'Reading',
+    text: 'Reading',
+    emoji: '📖',
+    placeholder: 'What are you reading?',
+  },
+  {
+    action: 'Traveling to',
+    text: 'Traveling to',
+    emoji: '✈️',
+    placeholder: 'Where are you traveling?',
+  },
+  {
+    action: 'Attending',
+    text: 'Attending',
+    emoji: '📅',
+    placeholder: 'What are you attending?',
+  },
+  {
+    action: 'Celebrating',
+    text: 'Celebrating',
+    emoji: '🎉',
+    placeholder: 'What are you celebrating?',
+  },
+  {
+    action: 'Drinking',
+    text: 'Drinking',
+    emoji: '☕',
+    placeholder: 'What are you drinking?',
+  },
+  {
+    action: 'Eating',
+    text: 'Eating',
+    emoji: '🍽️',
+    placeholder: 'What are you eating?',
+  },
+  {
+    action: 'Working on',
+    text: 'Working on',
+    emoji: '💻',
+    placeholder: 'What are you working on?',
+  },
+  {
+    action: 'Looking for',
+    text: 'Looking for',
+    emoji: '🔎',
+    placeholder: 'What are you looking for?',
+  },
+];
+
+/**
+ * Exact Social-Node Nova feeling moods (`_publisher.ejs` -> `#feelings-types`).
+ */
+export const POST_FEELING_TYPES: FeelingTypeItem[] = [
+  { key: 'happy', text: 'Happy', emoji: '😊' },
+  { key: 'loved', text: 'Loved', emoji: '🥰' },
+  { key: 'excited', text: 'Excited', emoji: '🤩' },
+  { key: 'blessed', text: 'Blessed', emoji: '😇' },
+  { key: 'grateful', text: 'Grateful', emoji: '🙏' },
+  { key: 'motivated', text: 'Motivated', emoji: '🔥' },
+  { key: 'proud', text: 'Proud', emoji: '🏆' },
+  { key: 'celebrating', text: 'Celebrating', emoji: '🎉' },
+  { key: 'strong', text: 'Strong', emoji: '💪' },
+  { key: 'relaxed', text: 'Relaxed', emoji: '😌' },
+  { key: 'thoughtful', text: 'Thoughtful', emoji: '🤔' },
+  { key: 'confident', text: 'Confident', emoji: '😎' },
+  { key: 'crazy', text: 'Crazy', emoji: '🤪' },
+  { key: 'surprised', text: 'Surprised', emoji: '😮' },
+  { key: 'sad', text: 'Sad', emoji: '😢' },
+  { key: 'tired', text: 'Tired', emoji: '😴' },
+];
+
 export const POST_FEELING_OPTIONS: PostFeelingOption[] = [
-  { type: 'feeling', label: 'excited', emoji: '😄' },
-  { type: 'feeling', label: 'grateful', emoji: '🙏' },
-  { type: 'feeling', label: 'happy', emoji: '😊' },
-  { type: 'feeling', label: 'motivated', emoji: '🔥' },
-  { type: 'feeling', label: 'celebrating', emoji: '🎉' },
-  { type: 'feeling', label: 'relaxed', emoji: '😌' },
-  { type: 'feeling', label: 'thoughtful', emoji: '🤔' },
-  { type: 'feeling', label: 'proud', emoji: '🏆' },
-  { type: 'activity', label: 'Working on a project', emoji: '💻' },
-  { type: 'activity', label: 'Listening to music', emoji: '🎧' },
-  { type: 'activity', label: 'Watching a movie', emoji: '🎬' },
-  { type: 'activity', label: 'Traveling', emoji: '✈️' },
-  { type: 'activity', label: 'Reading', emoji: '📖' },
-  { type: 'activity', label: 'Working out', emoji: '💪' },
+  ...POST_FEELING_TYPES.map((f) => ({
+    type: 'feeling' as const,
+    label: f.text.toLowerCase(),
+    emoji: f.emoji,
+  })),
+  ...POST_FEELING_ACTIONS.filter((a) => !a.isFeeling).map((a) => ({
+    type: 'activity' as const,
+    label: a.text,
+    emoji: a.emoji,
+  })),
 ];
