@@ -38,6 +38,23 @@ import { resolveMediaUrl } from '@/lib/media-url';
 import { abbreviateNumber } from '@/lib/utils';
 
 const LOVE_REACTION_ID = '2764-fe0f';
+const REELS_PAGE_SIZE = 6;
+const REELS_CACHE_TTL_MS = 45_000;
+const REELS_STORAGE_PREFIX = 'grovia_reels_cache_v1:';
+
+type ReelTab = 'for_you' | 'following';
+
+interface ReelPost extends SerializedPost {
+  authorIsFollowing?: boolean;
+}
+
+interface ReelsCacheEntry {
+  items: ReelPost[];
+  page: number;
+  hasMore: boolean;
+  ts: number;
+  userId?: string;
+}
 
 interface ReelCommentItem {
   id: string;
@@ -52,24 +69,76 @@ interface ReelCommentItem {
   };
 }
 
+const reelsMemoryCache = new Map<ReelTab, ReelsCacheEntry>();
+
+function readReelsCache(tab: ReelTab, userId?: string): ReelsCacheEntry | null {
+  const mem = reelsMemoryCache.get(tab);
+  if (mem && (!userId || !mem.userId || mem.userId === userId)) {
+    return mem;
+  }
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(`${REELS_STORAGE_PREFIX}${tab}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ReelsCacheEntry;
+    if (
+      parsed &&
+      Array.isArray(parsed.items) &&
+      (!userId || !parsed.userId || parsed.userId === userId)
+    ) {
+      reelsMemoryCache.set(tab, parsed);
+      return parsed;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function writeReelsCache(tab: ReelTab, entry: ReelsCacheEntry) {
+  reelsMemoryCache.set(tab, entry);
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(`${REELS_STORAGE_PREFIX}${tab}`, JSON.stringify(entry));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function clearReelsTabCache(tab: ReelTab) {
+  reelsMemoryCache.delete(tab);
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(`${REELS_STORAGE_PREFIX}${tab}`);
+  } catch {
+    // ignore
+  }
+}
+
 function ReelSlide({
   post,
   isActive,
+  isNext,
   shouldMountVideo,
   muted,
   autoplayBlocked,
+  followingAuthor,
   onAutoplayBlocked,
   onToggleMute,
+  onToggleFollowAuthor,
   onOpenComments,
 }: {
-  post: SerializedPost;
+  post: ReelPost;
   isActive: boolean;
+  isNext: boolean;
   shouldMountVideo: boolean;
   muted: boolean;
   autoplayBlocked: boolean;
+  followingAuthor: boolean;
   onAutoplayBlocked: () => void;
   onToggleMute: () => void;
-  onOpenComments: (post: SerializedPost) => void;
+  onToggleFollowAuthor: (authorId: string, username?: string) => Promise<void>;
+  onOpenComments: (post: ReelPost) => void;
 }) {
   const router = useRouter();
   const { user } = useApp();
@@ -81,15 +150,16 @@ function ReelSlide({
 
   const [paused, setPaused] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [buffering, setBuffering] = useState(true);
   const [fastForward, setFastForward] = useState(false);
   const [heartBurst, setHeartBurst] = useState(false);
   const [progress, setProgress] = useState(0);
   const [captionExpanded, setCaptionExpanded] = useState(false);
+  const [followBusy, setFollowBusy] = useState(false);
 
   const [liked, setLiked] = useState(Boolean(post.viewerReactions?.includes(LOVE_REACTION_ID)));
   const [likesCount, setLikesCount] = useState(post.reactionsCount || 0);
   const [bookmarked, setBookmarked] = useState(Boolean(post.isBookmarked));
-  const [followingAuthor, setFollowingAuthor] = useState(false);
 
   const videoMedia = post.media?.find((m) => m.type === 'video');
   const videoSrc = resolveMediaUrl(videoMedia?.publicUrl || videoMedia?.url) || '';
@@ -103,39 +173,52 @@ function ReelSlide({
     post.author?.username ||
     'Creator';
 
+  const attemptPlay = useCallback(() => {
+    const vid = videoRef.current;
+    if (!vid || !isActive || paused) return;
+    const effectiveMuted = muted || autoplayBlocked;
+    vid.muted = effectiveMuted;
+    vid.playbackRate = fastForward ? 2 : 1;
+    const playPromise = vid.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch((err: unknown) => {
+        const errName = err instanceof Error ? err.name : '';
+        if (!effectiveMuted && errName === 'NotAllowedError') {
+          onAutoplayBlocked();
+          vid.muted = true;
+          vid.play().catch(() => {
+            setPaused(true);
+            setBuffering(false);
+          });
+        } else if (errName !== 'AbortError') {
+          setPaused(true);
+          setBuffering(false);
+        }
+      });
+    }
+  }, [isActive, paused, muted, autoplayBlocked, fastForward, onAutoplayBlocked]);
+
   useEffect(() => {
     const vid = videoRef.current;
     if (!vid) return;
     if (isActive && !paused) {
-      const effectiveMuted = muted || autoplayBlocked;
-      vid.muted = effectiveMuted;
-      vid.playbackRate = fastForward ? 2 : 1;
-      const playPromise = vid.play();
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch((err: unknown) => {
-          // Match Social-Node reels.js: if browser blocks unmuted autoplay, retry muted and show single "Tap to unmute" pill
-          const errName = err instanceof Error ? err.name : '';
-          if (!effectiveMuted && errName === 'NotAllowedError') {
-            onAutoplayBlocked();
-            vid.muted = true;
-            vid.play().catch(() => {
-              setPaused(true);
-            });
-          } else {
-            setPaused(true);
-          }
-        });
-      }
+      attemptPlay();
     } else {
       vid.pause();
       if (!isActive) {
-        vid.currentTime = 0;
+        if (vid.currentTime > 0) {
+          try {
+            vid.currentTime = 0;
+          } catch {
+            // ignore seek error before metadata
+          }
+        }
         setPlaying(false);
         setProgress(0);
         setPaused(false);
       }
     }
-  }, [isActive, paused, muted, autoplayBlocked, fastForward, onAutoplayBlocked]);
+  }, [isActive, paused, attemptPlay]);
 
   useEffect(() => {
     const vid = videoRef.current;
@@ -183,21 +266,13 @@ function ReelSlide({
     }
   }
 
-  async function handleFollowAuthor() {
-    if (!user) {
-      router.push('/auth/login');
-      return;
-    }
-    if (!authorId) return;
+  async function handleFollowClick() {
+    if (!authorId || followBusy) return;
+    setFollowBusy(true);
     try {
-      const res = await apiFetch<{ following: boolean }>('/relations', {
-        method: 'POST',
-        json: { action: 'follow', targetUserId: authorId },
-      });
-      setFollowingAuthor(res.following);
-      success(res.following ? `Following @${post.author?.username}` : `Unfollowed @${post.author?.username}`);
-    } catch (err) {
-      error('Action failed', err instanceof Error ? err.message : undefined);
+      await onToggleFollowAuthor(authorId, post.author?.username);
+    } finally {
+      setFollowBusy(false);
     }
   }
 
@@ -210,7 +285,7 @@ function ReelSlide({
     }
   }
 
-  // Gesture handling matching Social-Node reels.js: tap = play/pause, double-tap = heart, hold = 2x speed
+  // TikTok / Social-Node gestures: tap = play/pause, double-tap = heart, hold = 2x speed
   function handlePointerDown() {
     if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
     holdTimerRef.current = setTimeout(() => {
@@ -266,7 +341,7 @@ function ReelSlide({
 
   return (
     <section className="relative flex h-full w-full snap-start snap-always items-center justify-center lg:gap-4">
-      {/* Video Frame matching Social-Node Nova __feeds_reel.ejs */}
+      {/* Video Frame matching Social-Node Nova & TikTok */}
       <div className="absolute inset-0 overflow-hidden bg-black lg:relative lg:inset-auto lg:aspect-[9/16] lg:h-[calc(100%-2rem)] lg:max-w-[calc(100%-4.5rem)] lg:rounded-2xl lg:shadow-2xl">
         {shouldMountVideo && (
           <video
@@ -276,8 +351,18 @@ function ReelSlide({
             playsInline
             loop
             muted={muted || autoplayBlocked}
-            preload={isActive ? 'auto' : 'metadata'}
-            onPlaying={() => setPlaying(true)}
+            preload={isActive || isNext ? 'auto' : 'metadata'}
+            onCanPlay={() => {
+              setBuffering(false);
+              if (isActive && !paused) attemptPlay();
+            }}
+            onPlaying={() => {
+              setPlaying(true);
+              setBuffering(false);
+            }}
+            onWaiting={() => {
+              if (isActive) setBuffering(true);
+            }}
             onTimeUpdate={(e) => {
               const v = e.currentTarget;
               if (v.duration && Number.isFinite(v.duration)) {
@@ -308,6 +393,13 @@ function ReelSlide({
           className="absolute inset-0 z-10 cursor-pointer touch-pan-y select-none"
         />
 
+        {/* Subtle TikTok-style buffering spinner while active video loads first frame */}
+        {isActive && buffering && !paused && (
+          <div className="pointer-events-none absolute inset-0 z-10 m-auto flex size-12 items-center justify-center rounded-full bg-black/40 backdrop-blur-xs">
+            <Loader2 className="size-6 animate-spin text-white" />
+          </div>
+        )}
+
         {/* Paused indicator */}
         {paused && (
           <div className="pointer-events-none absolute inset-0 z-10 m-auto flex size-16 items-center justify-center rounded-full bg-black/45 backdrop-blur-xs">
@@ -334,7 +426,7 @@ function ReelSlide({
           <Heart className="size-24 fill-white text-white drop-shadow-lg" />
         </div>
 
-        {/* Single Mute button — hidden while the centered "Tap to unmute" pill is visible to avoid duplicate controls */}
+        {/* Single Mute button — hidden while the centered "Tap to unmute" pill is visible */}
         {!autoplayBlocked && (
           <button
             type="button"
@@ -353,15 +445,14 @@ function ReelSlide({
             {post.author?.username ? (
               <Link
                 href={`/@${post.author.username}`}
-                className="flex items-center gap-2 min-w-0 hover:underline"
+                className="flex items-center gap-2.5 min-w-0 hover:underline"
               >
-                <span className="rounded-full border border-white/70 shrink-0 overflow-hidden">
-                  <Avatar
-                    src={post.author.avatar}
-                    alt={post.author.username}
-                    size="sm"
-                  />
-                </span>
+                <Avatar
+                  src={post.author.avatar}
+                  alt={post.author.username}
+                  size="sm"
+                  className="shrink-0 ring-[1.5px] ring-white/85"
+                />
                 <span className="truncate text-par-s font-semibold text-white drop-shadow-sm">
                   {authorName}
                 </span>
@@ -376,11 +467,12 @@ function ReelSlide({
             {!isSelf && authorId && (
               <button
                 type="button"
-                onClick={handleFollowAuthor}
-                className={`shrink-0 rounded-full px-3 py-1 text-cap-s font-semibold transition-colors cursor-pointer ${
+                disabled={followBusy}
+                onClick={() => void handleFollowClick()}
+                className={`shrink-0 rounded-full px-3 py-1 text-cap-s font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
                   followingAuthor
                     ? 'bg-white/20 text-white'
-                    : 'border border-white/75 text-white hover:bg-white/15'
+                    : 'border border-white/80 text-white hover:bg-white/15'
                 }`}
               >
                 {followingAuthor ? 'Following' : 'Follow'}
@@ -410,7 +502,7 @@ function ReelSlide({
         </div>
       </div>
 
-      {/* External Right Action Rail (exact Social-Node Nova positioning) */}
+      {/* External Right Action Rail */}
       <div className="absolute right-2 bottom-[calc(env(safe-area-inset-bottom)+1.25rem)] z-20 flex flex-col items-center gap-3.5 text-center text-cap-s font-medium text-white lg:static lg:mb-4 lg:self-end">
         {/* Like */}
         <div className="flex flex-col items-center gap-1">
@@ -483,13 +575,24 @@ export default function ReelsPage() {
   const { user, locale } = useApp();
   const { success, error } = useToast();
 
-  const [tab, setTab] = useState<'for_you' | 'following'>('for_you');
-  const [reels, setReels] = useState<SerializedPost[]>([]);
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<ReelTab>(() => {
+    if (typeof window === 'undefined') return 'for_you';
+    const raw = new URLSearchParams(window.location.search).get('tab');
+    return raw === 'following' ? 'following' : 'for_you';
+  });
+  const [sessionSeed] = useState<number>(() => Math.floor(Math.random() * 90000) + 1000);
+
+  const initialCache = readReelsCache(tab, user?.id);
+  const [reels, setReels] = useState<ReelPost[]>(() => initialCache?.items || []);
+  const [page, setPage] = useState<number>(() => initialCache?.page || 1);
+  const [hasMore, setHasMore] = useState<boolean>(() => initialCache?.hasMore || false);
+  const [loading, setLoading] = useState<boolean>(() => !(initialCache && initialCache.items.length > 0));
   const [loadingMore, setLoadingMore] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+
+  // Shared follow state across all reels (TikTok behavior: following on one reel updates all reels by that creator)
+  const [followedAuthors, setFollowedAuthors] = useState<Record<string, boolean>>({});
+
   const [muted, setMuted] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     try {
@@ -514,8 +617,8 @@ export default function ReelsPage() {
     setAutoplayBlocked(true);
   }, []);
 
-  // Slide-out / Bottom-sheet Comments Panel matching Social-Node #reels-comments
-  const [commentsPost, setCommentsPost] = useState<SerializedPost | null>(null);
+  // Comments Panel: Mobile Bottom Sheet / Desktop Right Docked Drawer
+  const [commentsPost, setCommentsPost] = useState<ReelPost | null>(null);
   const [comments, setComments] = useState<ReelCommentItem[]>([]);
   const [loadingComments, setLoadingComments] = useState(false);
   const [commentText, setCommentText] = useState('');
@@ -523,43 +626,108 @@ export default function ReelsPage() {
 
   const streamRef = useRef<HTMLDivElement>(null);
   const slideRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const requestIdRef = useRef(0);
+
+  const syncFollowMapFromReels = useCallback((items: ReelPost[]) => {
+    setFollowedAuthors((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const item of items) {
+        const aid = String(item.author?._id || item.author?.id || '');
+        if (aid && typeof item.authorIsFollowing === 'boolean' && next[aid] !== item.authorIsFollowing) {
+          next[aid] = item.authorIsFollowing;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, []);
 
   const loadReels = useCallback(
-    async (pageNum: number, activeTab: 'for_you' | 'following', append: boolean) => {
-      if (append) setLoadingMore(true);
-      else {
+    async (pageNum: number, activeTab: ReelTab, append: boolean, silent = false) => {
+      const reqId = ++requestIdRef.current;
+      if (append) {
+        setLoadingMore(true);
+      } else if (!silent) {
         setLoading(true);
         setActiveIndex(0);
       }
+
       try {
         const qs = new URLSearchParams({
           mode: 'reels',
           tab: activeTab,
           page: String(pageNum),
-          limit: '15',
+          limit: String(REELS_PAGE_SIZE),
+          seed: String(sessionSeed),
         });
-        const { data, meta } = await apiFetchWithMeta<SerializedPost[]>(`/posts?${qs.toString()}`);
+        const { data, meta } = await apiFetchWithMeta<ReelPost[]>(`/posts?${qs.toString()}`);
+        if (reqId !== requestIdRef.current) return;
+
         const withVideo = (Array.isArray(data) ? data : []).filter((p) =>
           p.media?.some((m) => m.type === 'video' && (m.publicUrl || m.url))
         );
-        setReels((prev) => (append ? [...prev, ...withVideo] : withVideo));
-        setHasMore(Boolean(meta?.hasMore));
+        syncFollowMapFromReels(withVideo);
+
+        const nextHasMore = Boolean(meta?.hasMore);
+        setReels((prev) => {
+          const nextList = append
+            ? [...prev, ...withVideo.filter((w) => !prev.some((e) => e.id === w.id))]
+            : withVideo;
+          writeReelsCache(activeTab, {
+            items: nextList,
+            page: pageNum,
+            hasMore: nextHasMore,
+            ts: Date.now(),
+            userId: user?.id,
+          });
+          return nextList;
+        });
+        setHasMore(nextHasMore);
         setPage(pageNum);
       } catch {
-        if (!append) setReels([]);
+        if (reqId === requestIdRef.current && !append && !silent) {
+          setReels([]);
+        }
       } finally {
-        setLoading(false);
-        setLoadingMore(false);
+        if (reqId === requestIdRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
       }
     },
-    []
+    [sessionSeed, syncFollowMapFromReels, user?.id]
   );
 
+  // Instant TikTok tab switch: hydrate from cache immediately, then refresh cleanly
   useEffect(() => {
-    void loadReels(1, tab, false);
-  }, [tab, loadReels]);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (tab === 'following') url.searchParams.set('tab', 'following');
+      else url.searchParams.delete('tab');
+      window.history.replaceState(null, '', url.toString());
+    }
 
-  // Observe active slide in snap container
+    const cached = readReelsCache(tab, user?.id);
+    if (cached && cached.items.length > 0) {
+      setReels(cached.items);
+      setPage(cached.page);
+      setHasMore(cached.hasMore);
+      setActiveIndex(0);
+      setLoading(false);
+      syncFollowMapFromReels(cached.items);
+      if (streamRef.current) streamRef.current.scrollTo({ top: 0 });
+      if (Date.now() - cached.ts > REELS_CACHE_TTL_MS) {
+        void loadReels(1, tab, false, true);
+      }
+      return;
+    }
+
+    if (streamRef.current) streamRef.current.scrollTo({ top: 0 });
+    void loadReels(1, tab, false, false);
+  }, [tab, user?.id, loadReels, syncFollowMapFromReels]);
+
+  // Observe active slide & prefetch next batch early (TikTok infinite stream)
   useEffect(() => {
     const root = streamRef.current;
     if (!root || reels.length === 0 || typeof IntersectionObserver === 'undefined') return;
@@ -570,8 +738,8 @@ export default function ReelsPage() {
             const idx = Number((entry.target as HTMLElement).dataset.reelIdx);
             if (!Number.isNaN(idx)) {
               setActiveIndex(idx);
-              if (idx >= reels.length - 2 && hasMore && !loadingMore) {
-                void loadReels(page + 1, tab, true);
+              if (idx >= reels.length - 3 && hasMore && !loadingMore) {
+                void loadReels(page + 1, tab, true, true);
               }
             }
           }
@@ -615,7 +783,36 @@ export default function ReelsPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [activeIndex, scrollToIndex, muted, autoplayBlocked, setMutedPersist]);
 
-  const openCommentsFor = useCallback(async (post: SerializedPost) => {
+  const handleToggleFollowAuthor = useCallback(
+    async (authorId: string, username?: string) => {
+      if (!user) {
+        router.push('/auth/login');
+        return;
+      }
+      const prevState = Boolean(followedAuthors[authorId]);
+      setFollowedAuthors((prev) => ({ ...prev, [authorId]: !prevState }));
+      try {
+        const res = await apiFetch<{ following: boolean }>('/relations', {
+          method: 'POST',
+          json: { action: 'follow', targetUserId: authorId },
+        });
+        setFollowedAuthors((prev) => ({ ...prev, [authorId]: res.following }));
+        // Invalidate Following tab cache so switching tabs reflects the newly followed/unfollowed creator immediately
+        clearReelsTabCache('following');
+        success(
+          res.following
+            ? `Following @${username || 'creator'}`
+            : `Unfollowed @${username || 'creator'}`
+        );
+      } catch (err) {
+        setFollowedAuthors((prev) => ({ ...prev, [authorId]: prevState }));
+        error('Action failed', err instanceof Error ? err.message : undefined);
+      }
+    },
+    [user, router, followedAuthors, success, error]
+  );
+
+  const openCommentsFor = useCallback(async (post: ReelPost) => {
     setCommentsPost(post);
     setLoadingComments(true);
     try {
@@ -662,7 +859,7 @@ export default function ReelsPage() {
   return (
     <AppShell fullWidth hideDesktopSidebar hideMobileChrome hideMobileHeader viewportLocked>
       <div className="relative flex h-dvh w-full overflow-hidden bg-black text-white">
-        {/* Desktop Left Sidebar matching Social-Node Nova reels.ejs */}
+        {/* Desktop Left Sidebar matching Social-Node Nova & TikTok */}
         <aside className="hidden w-56 shrink-0 flex-col gap-1 border-r border-white/10 p-3 lg:flex">
           <div className="mb-3 flex items-center gap-2">
             <BackButton
@@ -684,18 +881,22 @@ export default function ReelsPage() {
             <span className="truncate">For You</span>
           </button>
 
-          {user && (
-            <button
-              type="button"
-              onClick={() => setTab('following')}
-              className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-par-s font-semibold text-white transition-colors cursor-pointer ${
-                tab === 'following' ? 'bg-white/12' : 'hover:bg-white/10 text-white/75'
-              }`}
-            >
-              <Users className="size-5 shrink-0" />
-              <span className="truncate">Following</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (!user) {
+                router.push('/auth/login');
+                return;
+              }
+              setTab('following');
+            }}
+            className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-par-s font-semibold text-white transition-colors cursor-pointer ${
+              tab === 'following' ? 'bg-white/12' : 'hover:bg-white/10 text-white/75'
+            }`}
+          >
+            <Users className="size-5 shrink-0" />
+            <span className="truncate">Following</span>
+          </button>
 
           <div className="my-2 h-px bg-white/10" />
 
@@ -717,7 +918,7 @@ export default function ReelsPage() {
 
         {/* Main Reels Stage */}
         <div className="relative min-w-0 flex-1 h-full">
-          {/* Mobile Translucent Top Bar matching Social-Node Nova */}
+          {/* Mobile TikTok-Style Translucent Top Bar */}
           <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center bg-gradient-to-b from-black/60 to-transparent px-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-6 lg:hidden">
             <div className="pointer-events-auto">
               <BackButton
@@ -726,31 +927,37 @@ export default function ReelsPage() {
                 className="size-10 ml-0 text-white hover:bg-white/15"
               />
             </div>
-            <div className="pointer-events-auto flex min-w-0 flex-1 items-center justify-center gap-5 pr-10 text-par-m font-semibold drop-shadow-sm">
-              {user ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setTab('following')}
-                    className={`cursor-pointer text-white transition-opacity ${
-                      tab === 'following' ? 'opacity-100' : 'opacity-60'
-                    }`}
-                  >
-                    Following
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTab('for_you')}
-                    className={`cursor-pointer text-white transition-opacity ${
-                      tab === 'for_you' ? 'opacity-100' : 'opacity-60'
-                    }`}
-                  >
-                    For You
-                  </button>
-                </>
-              ) : (
-                <span>Reels</span>
-              )}
+            <div className="pointer-events-auto flex min-w-0 flex-1 items-center justify-center gap-6 pr-10 text-par-m font-semibold drop-shadow-sm">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!user) {
+                    router.push('/auth/login');
+                    return;
+                  }
+                  setTab('following');
+                }}
+                className={`relative pb-1 cursor-pointer text-white transition-opacity ${
+                  tab === 'following' ? 'opacity-100' : 'opacity-65'
+                }`}
+              >
+                Following
+                {tab === 'following' && (
+                  <span className="absolute inset-x-2 -bottom-0.5 h-0.5 rounded-full bg-white" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('for_you')}
+                className={`relative pb-1 cursor-pointer text-white transition-opacity ${
+                  tab === 'for_you' ? 'opacity-100' : 'opacity-65'
+                }`}
+              >
+                For You
+                {tab === 'for_you' && (
+                  <span className="absolute inset-x-2 -bottom-0.5 h-0.5 rounded-full bg-white" />
+                )}
+              </button>
             </div>
           </div>
 
@@ -765,25 +972,26 @@ export default function ReelsPage() {
               </div>
               <div className="space-y-1">
                 <h2 className="text-title-3 font-bold text-white">
-                  {tab === 'following' ? 'No reels from people you follow' : 'No reels yet'}
+                  {tab === 'following' ? 'No reels from accounts you follow' : 'No reels yet'}
                 </h2>
                 <p className="text-par-s text-white/65 max-w-xs">
                   {tab === 'following'
-                    ? 'Switch to For You to discover trending reels across Grovia.'
+                    ? 'Follow creators in For You and their latest reels will appear here.'
                     : 'Upload a video and toggle "Share to Reels feed" to publish the first reel.'}
                 </p>
               </div>
               <div className="flex items-center gap-2.5">
-                {tab === 'following' && (
+                {tab === 'following' ? (
                   <Button size="sm" variant="primary" onClick={() => setTab('for_you')}>
-                    For You
+                    Explore For You
                   </Button>
+                ) : (
+                  <Link href="/new/post">
+                    <Button size="sm" variant="primary">
+                      <Plus className="size-4" /> Upload Reel
+                    </Button>
+                  </Link>
                 )}
-                <Link href="/new/post">
-                  <Button size="sm" variant="secondary">
-                    <Plus className="size-4" /> Upload Reel
-                  </Button>
-                </Link>
               </div>
             </div>
           ) : (
@@ -793,30 +1001,40 @@ export default function ReelsPage() {
                 ref={streamRef}
                 className="h-full snap-y snap-mandatory overflow-y-auto overscroll-y-contain hidden-scroll"
               >
-                {reels.map((post, idx) => (
-                  <div
-                    key={post.id}
-                    ref={(el) => {
-                      slideRefs.current[idx] = el;
-                    }}
-                    data-reel-idx={idx}
-                    className="h-full w-full snap-start snap-always"
-                  >
-                    <ReelSlide
-                      post={post}
-                      isActive={activeIndex === idx}
-                      shouldMountVideo={Math.abs(activeIndex - idx) <= 1}
-                      muted={muted}
-                      autoplayBlocked={autoplayBlocked}
-                      onAutoplayBlocked={handleAutoplayBlocked}
-                      onToggleMute={() => setMutedPersist(!(muted || autoplayBlocked))}
-                      onOpenComments={(p) => void openCommentsFor(p)}
-                    />
-                  </div>
-                ))}
+                {reels.map((post, idx) => {
+                  const authorId = String(post.author?._id || post.author?.id || '');
+                  const isFollowing =
+                    authorId in followedAuthors
+                      ? followedAuthors[authorId]
+                      : Boolean(post.authorIsFollowing);
+                  return (
+                    <div
+                      key={post.id}
+                      ref={(el) => {
+                        slideRefs.current[idx] = el;
+                      }}
+                      data-reel-idx={idx}
+                      className="h-full w-full snap-start snap-always"
+                    >
+                      <ReelSlide
+                        post={post}
+                        isActive={activeIndex === idx}
+                        isNext={idx === activeIndex + 1}
+                        shouldMountVideo={Math.abs(activeIndex - idx) <= 1}
+                        muted={muted}
+                        autoplayBlocked={autoplayBlocked}
+                        followingAuthor={isFollowing}
+                        onAutoplayBlocked={handleAutoplayBlocked}
+                        onToggleMute={() => setMutedPersist(!(muted || autoplayBlocked))}
+                        onToggleFollowAuthor={handleToggleFollowAuthor}
+                        onOpenComments={(p) => void openCommentsFor(p)}
+                      />
+                    </div>
+                  );
+                })}
               </div>
 
-              {/* Single floating "Tap to unmute" pill — only appears when browser blocks unmuted autoplay (exact Social-Node reels.js behavior) */}
+              {/* Single floating "Tap to unmute" pill — only appears when browser blocks unmuted autoplay */}
               {autoplayBlocked && (
                 <button
                   type="button"
@@ -853,7 +1071,7 @@ export default function ReelsPage() {
           )}
         </div>
 
-        {/* Comments Panel: Mobile Bottom Sheet / Desktop Right Docked Drawer (matching Social-Node #reels-comments) */}
+        {/* Comments Panel: Mobile Bottom Sheet / Desktop Right Docked Drawer */}
         {commentsPost && (
           <>
             <div

@@ -47,6 +47,230 @@ export async function GET(req: NextRequest) {
       ])
       : [[], [], [], []];
     const hiddenAuthorIds = [...blockedIds, ...mutedIds];
+    const followingSetForViewer = new Set(followingIdsForViewer.map((id) => String(id)));
+
+    // Dedicated ultra-fast TikTok-style Reels pipeline:
+    // Avoids full-collection scans, scheduled-post checks, quote-post joins, and heavy feed ranking.
+    if (mode === 'reels') {
+      const subTab = (searchParams.get('tab') || 'for_you').trim().toLowerCase();
+      const seedParam = Number(searchParams.get('seed') || 0);
+      const sessionSeed = Number.isFinite(seedParam) ? Math.abs(Math.floor(seedParam)) : 0;
+
+      if (subTab === 'following') {
+        if (!authCtx || followingIdsForViewer.length === 0) {
+          return apiSuccess([], { page, limit, total: 0, hasMore: false });
+        }
+      }
+
+      // Single bounded index query gets both recent video post IDs and their Media payloads
+      const videoMediaFilter: Record<string, unknown> = {
+        targetType: 'post',
+        type: MediaType.VIDEO,
+      };
+      if (subTab === 'following' && followingIdsForViewer.length > 0) {
+        videoMediaFilter.ownerId = { $in: followingIdsForViewer };
+      }
+
+      const recentVideoMedia = await Media.find(videoMediaFilter)
+        .sort({ createdAt: -1 })
+        .limit(180)
+        .lean();
+
+      if (recentVideoMedia.length === 0) {
+        return apiSuccess([], { page, limit, total: 0, hasMore: false });
+      }
+
+      const videoMediaMap = new Map<string, ReturnType<typeof serializeMedia>[]>();
+      const candidatePostIds: Types.ObjectId[] = [];
+      const seenCandidateIds = new Set<string>();
+      for (const m of recentVideoMedia) {
+        if (!m.targetId) continue;
+        const pid = String(m.targetId);
+        const serialized = serializeMedia(m as never);
+        if (!serialized.publicUrl && !serialized.url) continue;
+        const arr = videoMediaMap.get(pid) || [];
+        arr.push(serialized);
+        videoMediaMap.set(pid, arr);
+        if (!seenCandidateIds.has(pid)) {
+          seenCandidateIds.add(pid);
+          candidatePostIds.push(m.targetId as Types.ObjectId);
+        }
+      }
+
+      if (candidatePostIds.length === 0) {
+        return apiSuccess([], { page, limit, total: 0, hasMore: false });
+      }
+
+      const reelAudienceClause: Record<string, unknown> = authCtx
+        ? {
+            $or: [
+              { audience: { $in: ['public', null] } },
+              { audience: { $exists: false } },
+              { userId: authCtx.user._id },
+              ...(followingIdsForViewer.length > 0
+                ? [{ audience: 'followers', userId: { $in: followingIdsForViewer } }]
+                : []),
+            ],
+          }
+        : {
+            $or: [{ audience: { $in: ['public', null] } }, { audience: { $exists: false } }],
+          };
+
+      const hiddenPostSet = new Set(hiddenPostIds.map((id) => String(id)));
+      const filteredCandidateIds =
+        hiddenPostSet.size > 0
+          ? candidatePostIds.filter((oid) => !hiddenPostSet.has(String(oid)))
+          : candidatePostIds;
+
+      const reelFilter: Record<string, unknown> = {
+        _id: { $in: filteredCandidateIds },
+        status: { $in: [PostStatus.ACTIVE, PostStatus.PUBLISHED] },
+        $and: [reelAudienceClause],
+      };
+
+      if (subTab === 'following') {
+        const blockedSet = new Set(hiddenAuthorIds.map((id) => String(id)));
+        const activeFollowing = followingIdsForViewer.filter((id) => !blockedSet.has(String(id)));
+        if (activeFollowing.length === 0) {
+          return apiSuccess([], { page, limit, total: 0, hasMore: false });
+        }
+        reelFilter.userId = { $in: activeFollowing };
+      } else if (hiddenAuthorIds.length > 0) {
+        reelFilter.userId = { $nin: hiddenAuthorIds };
+      }
+
+      const reelDocs = await Post.find(reelFilter)
+        .select(
+          '_id hashId userId title content isReel audience commentsDisabled isPaid price subscribersOnly reactionSummary commentsCount repostsCount viewsCount createdAt'
+        )
+        .sort({ createdAt: -1 })
+        .limit(120)
+        .populate('userId', 'username firstName lastName avatar verified type')
+        .lean();
+
+      // Only include reels that actually have playable video media and valid author
+      const playableReels = reelDocs.filter((p) => {
+        const mediaArr = videoMediaMap.get(String(p._id));
+        return Boolean(mediaArr && mediaArr.length > 0 && p.userId);
+      });
+
+      let orderedReels = playableReels;
+      if (subTab !== 'following') {
+        // TikTok "For You" algorithm: engagement velocity + recency decay + explicit reel boost + creator diversity
+        const nowMs = Date.now();
+        const hashJitter = (idStr: string) => {
+          let h = sessionSeed || 1337;
+          for (let i = 0; i < idStr.length; i++) {
+            h = (h * 31 + idStr.charCodeAt(i)) % 100003;
+          }
+          return (h % 1000) / 1000;
+        };
+
+        const scored = playableReels.map((p) => {
+          const likes = Array.isArray(p.reactionSummary)
+            ? p.reactionSummary.reduce((sum, r) => sum + ((r as { count?: number }).count || 0), 0)
+            : 0;
+          const comments = Number(p.commentsCount || 0);
+          const reposts = Number(p.repostsCount || 0);
+          const views = Number(p.viewsCount || 0);
+          const createdMs = p.createdAt ? new Date(p.createdAt).getTime() : nowMs;
+          const ageHours = Math.max(0.25, (nowMs - createdMs) / 3_600_000);
+          const engagement = likes * 3.2 + comments * 5 + reposts * 4 + Math.log1p(views) * 2.2;
+          const recency = 48 / (ageHours + 6);
+          const reelFlagBoost = (p as { isReel?: boolean }).isReel ? 18 : 0;
+          const authorObj = p.userId as { _id?: unknown } | null;
+          const authorIdStr = String(authorObj?._id || p.userId || '');
+          // Discovery favors fresh creators slightly while keeping followed creators relevant
+          const discoveryBoost = followingSetForViewer.has(authorIdStr) ? 3 : 5;
+          const jitter = hashJitter(String(p._id)) * 8;
+          return {
+            post: p,
+            authorId: authorIdStr,
+            score: engagement + recency + reelFlagBoost + discoveryBoost + jitter,
+          };
+        });
+
+        scored.sort((a, b) => b.score - a.score);
+
+        // Interleave creators so the user doesn't see consecutive reels from the same creator
+        const interleaved: typeof playableReels = [];
+        const queue = [...scored];
+        let lastAuthor = '';
+        while (queue.length > 0) {
+          let pickIdx = queue.findIndex((item) => item.authorId !== lastAuthor);
+          if (pickIdx === -1) pickIdx = 0;
+          const [chosen] = queue.splice(pickIdx, 1);
+          interleaved.push(chosen.post);
+          lastAuthor = chosen.authorId;
+        }
+        orderedReels = interleaved;
+      }
+
+      const startIdx = (page - 1) * limit;
+      const pageSlice = orderedReels.slice(startIdx, startIdx + limit);
+      const hasMoreReels = orderedReels.length > startIdx + limit;
+
+      if (pageSlice.length === 0) {
+        return apiSuccess([], { page, limit, total: orderedReels.length, hasMore: false });
+      }
+
+      const pageIds = pageSlice.map((p) => p._id);
+      const [userReactions, userBookmarks] = authCtx
+        ? await Promise.all([
+            Reaction.find({
+              targetType: 'post',
+              targetId: { $in: pageIds },
+              userId: authCtx.user._id,
+            })
+              .select('targetId unifiedId')
+              .lean(),
+            Bookmark.find({
+              userId: authCtx.user._id,
+              targetType: 'post',
+              targetId: { $in: pageIds },
+            })
+              .select('targetId')
+              .lean(),
+          ])
+        : [[], []];
+
+      const reactMap = new Map<string, string[]>();
+      for (const r of userReactions) {
+        const k = String(r.targetId);
+        const arr = reactMap.get(k) || [];
+        arr.push(r.unifiedId);
+        reactMap.set(k, arr);
+      }
+      const bmSet = new Set(userBookmarks.map((b) => String(b.targetId)));
+
+      const items = pageSlice.map((p) => {
+        const reactionsCount = Array.isArray(p.reactionSummary)
+          ? p.reactionSummary.reduce((sum, r) => sum + ((r as { count?: number }).count || 0), 0)
+          : 0;
+        const authorObj = p.userId as { _id?: unknown } | null;
+        const authorIdStr = String(authorObj?._id || p.userId || '');
+        return {
+          ...p,
+          id: String(p._id),
+          author: p.userId,
+          media: videoMediaMap.get(String(p._id)) || [],
+          viewerReactions: reactMap.get(String(p._id)) || [],
+          isBookmarked: bmSet.has(String(p._id)),
+          viewerReposted: false,
+          authorIsFollowing: followingSetForViewer.has(authorIdStr),
+          reactionsCount,
+          isLocked: false,
+          viewerHasAccess: true,
+        };
+      });
+
+      return apiSuccess(items, {
+        page,
+        limit,
+        total: orderedReels.length,
+        hasMore: hasMoreReels,
+      });
+    }
 
     // Opportunistically publish any due scheduled posts so schedules stay punctual even between cron ticks
     const now = new Date();

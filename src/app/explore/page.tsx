@@ -4,28 +4,8 @@ import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import {
-  ArrowLeft,
-  BookOpen,
-  Calendar,
-  Clapperboard,
-  Crown,
-  Film,
-  Flag,
-  Gamepad2,
-  Gift,
-  GraduationCap,
-  Heart,
-  HeartHandshake,
-  Images,
-  LifeBuoy,
-  MessageSquare,
-  Radio,
   Search,
-  Share2,
-  Tag,
-  Tv,
   Users,
-  UsersRound,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { BackButton } from '@/components/ui/back-button';
@@ -36,7 +16,6 @@ import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { apiFetch } from '@/lib/api-client';
-import { useApp } from '@/components/providers/AppContext';
 import { useToast } from '@/components/providers/ToastProvider';
 
 interface UserResult {
@@ -52,9 +31,7 @@ interface UserResult {
 function ExploreContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { bootstrap } = useApp();
   const { success, error } = useToast();
-  const features = bootstrap?.config?.features;
 
   const initialQ = searchParams.get('q') || '';
   const initialTag = searchParams.get('tag') || '';
@@ -126,186 +103,6 @@ function ExploreContent() {
               className="w-full h-10 rounded-full bg-transparent pl-10 pr-4 text-par-n text-lab-pr placeholder:text-lab-tr outline-hidden"
             />
           </form>
-        </div>
-        <div className="px-4 pb-2.5 flex items-center gap-2 overflow-x-auto hidden-scroll">
-          {features?.pages !== false && (
-            <Link
-              href="/pages"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
-            >
-              <Flag className="h-3.5 w-3.5 text-lab-sc" />
-              <span>Pages</span>
-            </Link>
-          )}
-          {features?.groups !== false && (
-            <Link
-              href="/groups"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
-            >
-              <UsersRound className="h-3.5 w-3.5 text-lab-sc" />
-              <span>Groups</span>
-            </Link>
-          )}
-          {features?.events !== false && (
-            <Link
-              href="/events"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
-            >
-              <Calendar className="h-3.5 w-3.5 text-lab-sc" />
-              <span>Events</span>
-            </Link>
-          )}
-          <Link
-            href="/people"
-            className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
-          >
-            <Users className="h-3.5 w-3.5 text-lab-sc" />
-            <span>People</span>
-          </Link>
-          {features?.reels !== false && (
-            <Link
-              href="/reels"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
-            >
-              <Film className="h-3.5 w-3.5 text-lab-sc" />
-              <span>Reels</span>
-            </Link>
-          )}
-          {features?.watch !== false && (
-            <Link
-              href="/watch"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
-            >
-              <Tv className="h-3.5 w-3.5 text-lab-sc" />
-              <span>Watch</span>
-            </Link>
-          )}
-          {features?.albums !== false && (
-            <Link
-              href="/albums"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
-            >
-              <Images className="h-3.5 w-3.5 text-lab-sc" />
-              <span>Albums</span>
-            </Link>
-          )}
-          {features?.blogs !== false && (
-            <Link
-              href="/blogs"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
-            >
-              <BookOpen className="h-3.5 w-3.5 text-lab-sc" />
-              <span>Blogs</span>
-            </Link>
-          )}
-          {features?.forums !== false && (
-            <Link
-              href="/forums"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
-            >
-              <MessageSquare className="h-3.5 w-3.5 text-lab-sc" />
-              <span>Forums</span>
-            </Link>
-          )}
-          {features?.courses !== false && (
-            <Link
-              href="/courses"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
-            >
-              <GraduationCap className="h-3.5 w-3.5 text-lab-sc" />
-              <span>Courses</span>
-            </Link>
-          )}
-          {features?.support !== false && (
-            <Link
-              href="/support"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
-            >
-              <LifeBuoy className="h-3.5 w-3.5 text-lab-sc" />
-              <span>Support</span>
-            </Link>
-          )}
-          {features?.pro !== false && (
-            <Link
-              href="/pro"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
-            >
-              <Crown className="h-3.5 w-3.5 text-lab-sc" />
-              <span>Pro</span>
-            </Link>
-          )}
-          {features?.funding !== false && (
-            <Link
-              href="/funding"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
-            >
-              <HeartHandshake className="h-3.5 w-3.5 text-lab-sc" />
-              <span>Funding</span>
-            </Link>
-          )}
-          {features?.offers !== false && (
-            <Link
-              href="/offers"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
-            >
-              <Tag className="h-3.5 w-3.5 text-lab-sc" />
-              <span>Offers</span>
-            </Link>
-          )}
-          {features?.gifts !== false && (
-            <Link
-              href="/gifts"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
-            >
-              <Gift className="h-3.5 w-3.5 text-lab-sc" />
-              <span>Gifts</span>
-            </Link>
-          )}
-          {features?.affiliates !== false && (
-            <Link
-              href="/affiliates"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
-            >
-              <Share2 className="h-3.5 w-3.5 text-lab-sc" />
-              <span>Affiliates</span>
-            </Link>
-          )}
-          {features?.games !== false && (
-            <Link
-              href="/games/directory"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
-            >
-              <Gamepad2 className="h-3.5 w-3.5 text-lab-sc" />
-              <span>Arcade</span>
-            </Link>
-          )}
-          {features?.movies !== false && (
-            <Link
-              href="/movies"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
-            >
-              <Clapperboard className="h-3.5 w-3.5 text-lab-sc" />
-              <span>Movies</span>
-            </Link>
-          )}
-          {features?.dating !== false && (
-            <Link
-              href="/dating"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
-            >
-              <Heart className="h-3.5 w-3.5 text-lab-sc" />
-              <span>Dating</span>
-            </Link>
-          )}
-          {features?.liveStreaming !== false && (
-            <Link
-              href="/live-stream"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
-            >
-              <Radio className="h-3.5 w-3.5 text-lab-sc" />
-              <span>Live</span>
-            </Link>
-          )}
         </div>
         {initialTag && (
           <div className="px-4 pb-2.5 flex items-center justify-between text-cap-l text-lab-pr2">

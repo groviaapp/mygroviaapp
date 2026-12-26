@@ -74,7 +74,7 @@ export function Avatar({
   }, [effectiveSrc, fallbackApplied, normalizedSrc]);
 
   return (
-    <div className={cn('relative inline-flex shrink-0 rounded-full', SIZE_CLASSES[size], className)}>
+    <div className={cn('relative inline-flex shrink-0 aspect-square rounded-full', SIZE_CLASSES[size], className)}>
       {effectiveSrc && !imgError ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -91,10 +91,10 @@ export function Avatar({
               setExhaustedForSrc(normalizedSrc);
             }
           }}
-          className="h-full w-full rounded-full object-cover bg-fill-sc border border-bord-card"
+          className="h-full w-full aspect-square rounded-full object-cover bg-fill-sc border border-bord-card"
         />
       ) : (
-        <div className="h-full w-full rounded-full bg-fill-tr text-lab-pr font-semibold flex items-center justify-center border border-bord-card">
+        <div className="h-full w-full aspect-square rounded-full bg-fill-tr text-lab-pr font-semibold flex items-center justify-center border border-bord-card">
           {initials}
         </div>
       )}
