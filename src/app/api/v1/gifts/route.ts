@@ -8,20 +8,72 @@ import { User } from '@/models/User';
 import { transferFunds } from '@/services/wallet.service';
 import { getSettingsGroup } from '@/services/settings.service';
 import { dispatchNotification } from '@/services/notification.service';
-import {
-  computeMeritLevel,
-  computeSystemBadges,
-  evaluateAchievementBadges,
-  getCurrentMeritCycle,
-  getMeritCatalogByCode,
-  GIFT_CATALOG,
-  MERIT_CATALOG,
-  SYSTEM_EMBLEM_BADGES,
-} from '@/lib/merits';
+import { resolveMediaUrl } from '@/lib/media-url';
 
-export { GIFT_CATALOG, MERIT_CATALOG };
+export const GIFT_CATALOG = [
+  { code: 'coffee', name: 'Coffee Boost', emoji: '☕', amount: 500 },
+  { code: 'rose', name: 'Golden Rose', emoji: '🌹', amount: 1000 },
+  { code: 'trophy', name: 'Creator Trophy', emoji: '🏆', amount: 2500 },
+  { code: 'crown', name: 'Royal Crown', emoji: '👑', amount: 5000 },
+  { code: 'diamond', name: 'Grovia Diamond', emoji: '💎', amount: 10000 },
+];
 
-const CYCLE_MERIT_LIMIT = 10;
+export const MERIT_CATALOG = [
+  {
+    code: 'collaboration',
+    name: 'Collaboration',
+    emoji: '🤝',
+    iconSrc: '/assets/merits/Collaboration.png',
+    description: 'Teamwork, generosity, and lifting up others in the community.',
+    points: 15,
+  },
+  {
+    code: 'integrity',
+    name: 'Integrity',
+    emoji: '🛡️',
+    iconSrc: '/assets/merits/Integrity.png',
+    description: 'Honesty, trustworthiness, and leading by example.',
+    points: 20,
+  },
+  {
+    code: 'quality',
+    name: 'Quality',
+    emoji: '⭐',
+    iconSrc: '/assets/merits/Quality.png',
+    description: 'Outstanding posts, craftsmanship, and high-value contributions.',
+    points: 15,
+  },
+  {
+    code: 'respect',
+    name: 'Respect',
+    emoji: '💛',
+    iconSrc: '/assets/merits/Respect.png',
+    description: 'Kindness, empathy, and constructive community conversations.',
+    points: 10,
+  },
+];
+
+const LEGACY_MERIT_ALIAS: Record<string, string> = {
+  helpful: 'collaboration',
+  top_creator: 'quality',
+  community_builder: 'integrity',
+  mentor: 'respect',
+};
+
+const MONTHLY_MERIT_QUOTA = 10;
+
+function getCurrentCycle() {
+  const now = new Date();
+  const startDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0));
+  const endDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0, 23, 59, 59));
+  return { startDate, endDate };
+}
+
+function resolveMeritEntry(code?: string) {
+  const norm = String(code || '').trim().toLowerCase();
+  const mapped = LEGACY_MERIT_ALIAS[norm] || norm;
+  return MERIT_CATALOG.find((m) => m.code === mapped || m.name.toLowerCase() === mapped);
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -29,35 +81,40 @@ export async function GET(req: NextRequest) {
     const authCtx = await getOptionalAuth(req);
     const appCfg = await getSettingsGroup('app');
     const currency = appCfg.defaultCurrency || 'NGN';
-    const cycle = getCurrentMeritCycle();
 
-    const sp = new URL(req.url).searchParams;
-    const categoryParam = (sp.get('category') || 'all').trim().toLowerCase();
-    const startDateParam = (sp.get('startDate') || '').trim();
-    const endDateParam = (sp.get('endDate') || '').trim();
-    const requestedUsername = (sp.get('username') || '').trim().replace(/^@/, '').toLowerCase();
+    const { searchParams } = new URL(req.url);
+    const categoryParam = (searchParams.get('category') || 'all').trim().toLowerCase();
+    const startParam = (searchParams.get('startDate') || '').trim();
+    const endParam = (searchParams.get('endDate') || '').trim();
 
-    // Build filtered match stage for Social-Node Nova merits.ejs ranking filters
     const meritMatch: Record<string, unknown> = {};
     if (categoryParam && categoryParam !== 'all') {
-      meritMatch.badgeCode = categoryParam;
+      const cat = resolveMeritEntry(categoryParam);
+      if (cat) {
+        const legacyCodes = Object.entries(LEGACY_MERIT_ALIAS)
+          .filter(([, target]) => target === cat.code)
+          .map(([legacy]) => legacy);
+        meritMatch.badgeCode = { $in: [cat.code, ...legacyCodes] };
+      }
     }
-    if (startDateParam || endDateParam) {
-      const dateRange: Record<string, Date> = {};
-      if (startDateParam) {
-        const d = new Date(`${startDateParam}T00:00:00.000Z`);
-        if (!Number.isNaN(d.getTime())) dateRange.$gte = d;
+    if (startParam || endParam) {
+      const dateCond: Record<string, Date> = {};
+      if (startParam) {
+        const d = new Date(`${startParam}T00:00:00.000Z`);
+        if (!Number.isNaN(d.getTime())) dateCond.$gte = d;
       }
-      if (endDateParam) {
-        const d = new Date(`${endDateParam}T23:59:59.999Z`);
-        if (!Number.isNaN(d.getTime())) dateRange.$lte = d;
+      if (endParam) {
+        const d = new Date(`${endParam}T23:59:59.999Z`);
+        if (!Number.isNaN(d.getTime())) dateCond.$lte = d;
       }
-      if (Object.keys(dateRange).length > 0) {
-        meritMatch.createdAt = dateRange;
+      if (Object.keys(dateCond).length > 0) {
+        meritMatch.createdAt = dateCond;
       }
     }
 
-    const [leaderboardAgg, recentGifts, recentMerits] = await Promise.all([
+    const cycle = getCurrentCycle();
+
+    const [leaderboardAgg, recentGifts, recentMerits, viewerStats] = await Promise.all([
       MeritAward.aggregate([
         ...(Object.keys(meritMatch).length > 0 ? [{ $match: meritMatch }] : []),
         {
@@ -65,7 +122,6 @@ export async function GET(req: NextRequest) {
             _id: '$recipientId',
             totalPoints: { $sum: '$points' },
             awardsCount: { $sum: 1 },
-            badgeCodes: { $addToSet: '$badgeCode' },
           },
         },
         { $sort: { awardsCount: -1, totalPoints: -1 } },
@@ -74,249 +130,107 @@ export async function GET(req: NextRequest) {
       VirtualGiftLog.find()
         .sort({ createdAt: -1 })
         .limit(20)
-        .populate('senderId', 'username firstName lastName avatar verified role')
-        .populate('recipientId', 'username firstName lastName avatar verified role')
+        .populate('senderId', 'username firstName lastName avatar verified')
+        .populate('recipientId', 'username firstName lastName avatar verified')
         .lean(),
       MeritAward.find(meritMatch)
         .sort({ createdAt: -1 })
-        .limit(20)
-        .populate('senderId', 'username firstName lastName avatar verified role')
-        .populate('recipientId', 'username firstName lastName avatar verified role')
+        .limit(25)
+        .populate('senderId', 'username firstName lastName avatar verified')
+        .populate('recipientId', 'username firstName lastName avatar verified')
         .lean(),
+      authCtx
+        ? Promise.all([
+            MeritAward.countDocuments({
+              senderId: authCtx.user._id,
+              createdAt: { $gte: cycle.startDate, $lte: cycle.endDate },
+            }),
+            MeritAward.countDocuments({ recipientId: authCtx.user._id }),
+            UserProMembership.findOne({
+              userId: authCtx.user._id,
+              status: 'active',
+              expiresAt: { $gt: new Date() },
+            })
+              .select('packageName')
+              .lean(),
+          ])
+        : Promise.resolve([0, 0, null] as const),
     ]);
 
     const leaderIds = leaderboardAgg.map((r) => r._id);
-    const [leaderUsers, activeLeaderPros] = await Promise.all([
+    const [leaderUsers, activePros] =
       leaderIds.length > 0
-        ? User.find({ _id: { $in: leaderIds }, deletedAt: null })
-            .select('username firstName lastName avatar verified emailVerifiedAt role publicationsCount createdAt')
-            .lean()
-        : Promise.resolve([]),
-      leaderIds.length > 0
-        ? UserProMembership.find({
-            userId: { $in: leaderIds },
-            status: 'active',
-            expiresAt: { $gt: new Date() },
-          })
-            .select('userId')
-            .lean()
-        : Promise.resolve([]),
-    ]);
+        ? await Promise.all([
+            User.find({ _id: { $in: leaderIds } })
+              .select('username firstName lastName avatar verified role createdAt')
+              .lean(),
+            UserProMembership.find({
+              userId: { $in: leaderIds },
+              status: 'active',
+              expiresAt: { $gt: new Date() },
+            })
+              .select('userId packageName')
+              .lean(),
+          ])
+        : [[], []];
+
     const userMap = new Map(leaderUsers.map((u) => [String(u._id), u]));
-    const proSet = new Set(activeLeaderPros.map((p) => String(p.userId)));
+    const proMap = new Map(activePros.map((p) => [String(p.userId), p.packageName]));
 
-    // Build detailed Merits & Badges summary for either requested username or signed-in user
-    let summaryTarget = null as null | {
-      _id: unknown;
-      username: string;
-      firstName: string;
-      lastName: string;
-      avatar?: string | null;
-      verified?: boolean;
-      emailVerifiedAt?: Date | null;
-      role?: string;
-      publicationsCount?: number;
-      followersCount?: number;
-      createdAt?: Date;
-    };
-
-    if (requestedUsername) {
-      summaryTarget = await User.findOne({ username: requestedUsername, deletedAt: null })
-        .select('username firstName lastName avatar verified emailVerifiedAt role publicationsCount followersCount createdAt')
-        .lean();
-    } else if (authCtx?.user) {
-      summaryTarget = await User.findById(authCtx.user._id)
-        .select('username firstName lastName avatar verified emailVerifiedAt role publicationsCount followersCount createdAt')
-        .lean();
-    }
-
-    let mySummary = null;
-    if (summaryTarget) {
-      const cycleStart = new Date(cycle.startDate);
-
-      const [
-        receivedMerits,
-        receivedGifts,
-        meritsGivenCount,
-        giftsSentCount,
-        cycleSentCount,
-        isProActive,
-      ] = await Promise.all([
-        MeritAward.find({ recipientId: summaryTarget._id })
-          .sort({ createdAt: -1 })
-          .limit(100)
-          .populate('senderId', 'username firstName lastName avatar verified')
-          .lean(),
-        VirtualGiftLog.find({ recipientId: summaryTarget._id })
-          .sort({ createdAt: -1 })
-          .limit(50)
-          .populate('senderId', 'username firstName lastName avatar verified')
-          .lean(),
-        MeritAward.countDocuments({ senderId: summaryTarget._id }),
-        VirtualGiftLog.countDocuments({ senderId: summaryTarget._id }),
-        MeritAward.countDocuments({
-          senderId: summaryTarget._id,
-          createdAt: { $gte: cycleStart },
-        }),
-        UserProMembership.exists({
-          userId: summaryTarget._id,
-          status: 'active',
-          expiresAt: { $gt: new Date() },
-        }),
-      ]);
-
-      const totalPoints = receivedMerits.reduce((sum, m) => sum + Number(m.points || 0), 0);
-      const level = computeMeritLevel(totalPoints);
-
-      const groupedMerits = new Map<
-        string,
-        {
-          code: string;
-          name: string;
-          emoji: string;
-          imageUrl?: string;
-          pointsEach: number;
-          count: number;
-          totalPoints: number;
-          latestNote: string;
-          latestAt: Date;
-        }
-      >();
-
-      for (const m of receivedMerits) {
-        const catDef = getMeritCatalogByCode(m.badgeCode);
-        const existing = groupedMerits.get(m.badgeCode);
-        if (existing) {
-          existing.count += 1;
-          existing.totalPoints += Number(m.points || 0);
-        } else {
-          groupedMerits.set(m.badgeCode, {
-            code: m.badgeCode,
-            name: m.badgeName,
-            emoji: m.badgeEmoji,
-            imageUrl: catDef?.imageUrl,
-            pointsEach: Number(m.points || 10),
-            count: 1,
-            totalPoints: Number(m.points || 0),
-            latestNote: m.note || '',
-            latestAt: m.createdAt,
-          });
-        }
+    const [sentThisCycle, receivedTotal, viewerPro] = viewerStats;
+    const viewerBadges: string[] = [];
+    if (authCtx) {
+      if (authCtx.user.verified) viewerBadges.push('verified');
+      if (viewerPro) viewerBadges.push('pro');
+      if (authCtx.user.role === 'root' || authCtx.user.role === 'admin') viewerBadges.push('admin');
+      else if (authCtx.user.role === 'moderator') viewerBadges.push('moderator');
+      if (authCtx.user.emailVerifiedAt) viewerBadges.push('email_verified');
+      if (receivedTotal >= 3 || (authCtx.user.followersCount || 0) >= 25) viewerBadges.push('trusted');
+      if (authCtx.user.createdAt && new Date(authCtx.user.createdAt).getFullYear() <= 2026) {
+        viewerBadges.push('founder');
       }
-
-      const systemBadges = computeSystemBadges({
-        role: summaryTarget.role,
-        verified: Boolean(summaryTarget.verified),
-        emailVerified: Boolean(summaryTarget.emailVerifiedAt),
-        isPro: Boolean(isProActive),
-        meritPoints: totalPoints,
-        publicationsCount: summaryTarget.publicationsCount || 0,
-        createdAt: summaryTarget.createdAt,
-      });
-
-      const badges = evaluateAchievementBadges({
-        publicationsCount: summaryTarget.publicationsCount || 0,
-        followersCount: summaryTarget.followersCount || 0,
-        verified: Boolean(summaryTarget.verified),
-        meritPoints: totalPoints,
-        meritsGivenCount,
-        giftsSentCount,
-      });
-
-      const remaining = Math.max(0, CYCLE_MERIT_LIMIT - cycleSentCount);
-
-      mySummary = {
-        user: {
-          id: String(summaryTarget._id),
-          username: summaryTarget.username,
-          firstName: summaryTarget.firstName,
-          lastName: summaryTarget.lastName,
-          avatar: summaryTarget.avatar,
-          verified: Boolean(summaryTarget.verified),
-        },
-        totalPoints,
-        awardsCount: receivedMerits.length,
-        meritsGivenCount,
-        giftsSentCount,
-        giftsReceivedCount: receivedGifts.length,
-        balance: {
-          max: CYCLE_MERIT_LIMIT,
-          remaining,
-          sent: meritsGivenCount,
-          received: receivedMerits.length,
-          percent: Math.min(100, Math.round((remaining / CYCLE_MERIT_LIMIT) * 100)),
-        },
-        level,
-        systemBadges,
-        earnedMerits: Array.from(groupedMerits.values()).sort((a, b) => b.count - a.count),
-        badges,
-        unlockedBadgesCount: badges.filter((b) => b.unlocked).length,
-        receivedHistory: [
-          ...receivedMerits.slice(0, 20).map((m) => ({
-            id: String(m._id),
-            kind: 'merit' as const,
-            code: m.badgeCode,
-            title: m.badgeName,
-            emoji: m.badgeEmoji,
-            imageUrl: getMeritCatalogByCode(m.badgeCode)?.imageUrl,
-            points: m.points,
-            note: m.note || '',
-            sender: m.senderId,
-            createdAt: m.createdAt,
-          })),
-          ...receivedGifts.slice(0, 20).map((g) => ({
-            id: String(g._id),
-            kind: 'gift' as const,
-            code: g.giftCode,
-            title: g.giftName,
-            emoji: g.giftEmoji,
-            amount: g.amount,
-            currency: g.currency,
-            note: g.message || '',
-            sender: g.senderId,
-            createdAt: g.createdAt,
-          })),
-        ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
-      };
     }
 
     return apiSuccess({
       currency,
-      cycle,
       gifts: GIFT_CATALOG,
       merits: MERIT_CATALOG,
-      allSystemBadges: SYSTEM_EMBLEM_BADGES,
-      mySummary,
+      cycle: {
+        startDate: cycle.startDate.toISOString(),
+        endDate: cycle.endDate.toISOString(),
+      },
+      meritsBalance: {
+        max: MONTHLY_MERIT_QUOTA,
+        sent: sentThisCycle,
+        received: receivedTotal,
+        remaining: Math.max(0, MONTHLY_MERIT_QUOTA - sentThisCycle),
+      },
+      viewerBadges,
+      viewerProPackage: viewerPro?.packageName || null,
       leaderboard: leaderboardAgg
         .map((row) => {
           const u = userMap.get(String(row._id));
           if (!u) return null;
-          const uid = String(u._id);
+          const badges: string[] = [];
+          if (u.verified) badges.push('verified');
+          if (proMap.has(String(u._id))) badges.push('pro');
+          if (u.role === 'root' || u.role === 'admin') badges.push('admin');
+          else if (u.role === 'moderator') badges.push('moderator');
+          if (row.awardsCount >= 3) badges.push('trusted');
           return {
             user: {
-              id: uid,
+              id: String(u._id),
               username: u.username,
               firstName: u.firstName,
               lastName: u.lastName,
-              avatar: u.avatar,
+              avatar: resolveMediaUrl(u.avatar) || '/assets/avatars/placeholder.jpg',
               verified: Boolean(u.verified),
+              role: u.role,
+              badges,
+              proPackageName: proMap.get(String(u._id)) || null,
             },
             totalPoints: row.totalPoints,
             awardsCount: row.awardsCount,
-            level: computeMeritLevel(row.totalPoints),
-            systemBadges: computeSystemBadges({
-              role: u.role,
-              verified: Boolean(u.verified),
-              emailVerified: Boolean(u.emailVerifiedAt),
-              isPro: proSet.has(uid),
-              meritPoints: row.totalPoints,
-              publicationsCount: u.publicationsCount || 0,
-              createdAt: u.createdAt,
-            }),
-            topMerits: (Array.isArray(row.badgeCodes) ? row.badgeCodes : [])
-              .slice(0, 4)
-              .map((code: string) => getMeritCatalogByCode(code))
-              .filter(Boolean),
           };
         })
         .filter(Boolean),
@@ -331,18 +245,21 @@ export async function GET(req: NextRequest) {
         recipient: g.recipientId,
         createdAt: g.createdAt,
       })),
-      recentMerits: recentMerits.map((m) => ({
-        id: String(m._id),
-        badgeCode: m.badgeCode,
-        badgeName: m.badgeName,
-        badgeEmoji: m.badgeEmoji,
-        imageUrl: getMeritCatalogByCode(m.badgeCode)?.imageUrl,
-        points: m.points,
-        note: m.note,
-        sender: m.senderId,
-        recipient: m.recipientId,
-        createdAt: m.createdAt,
-      })),
+      recentMerits: recentMerits.map((m) => {
+        const cat = resolveMeritEntry(m.badgeCode);
+        return {
+          id: String(m._id),
+          badgeCode: cat?.code || m.badgeCode,
+          badgeName: cat?.name || m.badgeName,
+          badgeEmoji: m.badgeEmoji,
+          iconSrc: cat?.iconSrc || '/assets/merits/Collaboration.png',
+          points: m.points,
+          note: m.note,
+          sender: m.senderId,
+          recipient: m.recipientId,
+          createdAt: m.createdAt,
+        };
+      }),
     });
   } catch (err) {
     return apiError(err);
@@ -352,7 +269,7 @@ export async function GET(req: NextRequest) {
 const giftActionSchema = z.object({
   action: z.enum(['send_gift', 'award_merit']),
   recipientUsername: z.string().trim().optional(),
-  recipientUsernames: z.array(z.string().trim().min(1)).max(5).optional(),
+  recipientUsernames: z.array(z.string().trim().min(1)).max(10).optional(),
   code: z.string().trim().min(1),
   message: z.string().trim().max(300).default(''),
 });
@@ -363,41 +280,34 @@ export async function POST(req: NextRequest) {
     await connectDB();
     const body = giftActionSchema.parse(await req.json());
 
-    const rawTargets = [
+    const rawUsernames = [
       ...(body.recipientUsernames || []),
       ...(body.recipientUsername ? [body.recipientUsername] : []),
     ]
-      .map((u) => u.replace(/^@/, '').toLowerCase().trim())
+      .flatMap((u) => u.split(','))
+      .map((u) => u.replace(/^@/, '').trim().toLowerCase())
       .filter(Boolean);
-    const uniqueTargets = Array.from(new Set(rawTargets));
 
-    if (uniqueTargets.length === 0) {
-      throw new ValidationError('Select at least one recipient.');
-    }
-
-    const recipients = await User.find({
-      username: { $in: uniqueTargets },
-      deletedAt: null,
-    })
-      .select('_id username')
-      .lean();
-
-    if (recipients.length === 0) {
-      throw new NotFoundError(`User @${uniqueTargets[0]} not found.`);
-    }
-
-    const validRecipients = recipients.filter((r) => String(r._id) !== String(user._id));
-    if (validRecipients.length === 0) {
-      throw new ValidationError('You cannot send a gift or merit to yourself.');
+    const uniqueUsernames = Array.from(new Set(rawUsernames));
+    if (uniqueUsernames.length === 0) {
+      throw new ValidationError('Please select at least one recipient.');
     }
 
     const appCfg = await getSettingsGroup('app');
     const currency = appCfg.defaultCurrency || 'NGN';
 
     if (body.action === 'send_gift') {
+      const cleanUname = uniqueUsernames[0];
+      const recipient = await User.findOne({ username: cleanUname, deletedAt: null })
+        .select('_id username')
+        .lean();
+      if (!recipient) throw new NotFoundError(`User @${cleanUname} not found.`);
+      if (String(recipient._id) === String(user._id)) {
+        throw new ValidationError('You cannot send a gift to yourself.');
+      }
+
       const gift = GIFT_CATALOG.find((g) => g.code === body.code);
       if (!gift) throw new ValidationError('Invalid gift selection.');
-      const recipient = validRecipients[0];
 
       await transferFunds({
         senderId: String(user._id),
@@ -428,30 +338,41 @@ export async function POST(req: NextRequest) {
         actionUrl: '/gifts',
       });
 
-      return apiSuccess({ sent: true, type: 'gift', gift }, undefined, 201);
+      return apiSuccess({ sent: true, type: 'gift' }, undefined, 201);
     }
 
-    const merit = MERIT_CATALOG.find((m) => m.code === body.code);
+    // Award merit to one or multiple recipients (matching Social-Node merits publisher)
+    const merit = resolveMeritEntry(body.code);
     if (!merit) throw new ValidationError('Invalid merit category.');
 
-    const cycle = getCurrentMeritCycle();
-    const cycleStart = new Date(cycle.startDate);
+    const recipients = await User.find({
+      username: { $in: uniqueUsernames },
+      deletedAt: null,
+    })
+      .select('_id username')
+      .lean();
+
+    const validRecipients = recipients.filter((r) => String(r._id) !== String(user._id));
+    if (validRecipients.length === 0) {
+      throw new ValidationError('No valid recipients found (you cannot award a merit to yourself).');
+    }
+
+    const cycle = getCurrentCycle();
     const sentThisCycle = await MeritAward.countDocuments({
       senderId: user._id,
-      createdAt: { $gte: cycleStart },
+      createdAt: { $gte: cycle.startDate, $lte: cycle.endDate },
     });
-    const remaining = Math.max(0, CYCLE_MERIT_LIMIT - sentThisCycle);
-    if (remaining < validRecipients.length) {
+    const remaining = Math.max(0, MONTHLY_MERIT_QUOTA - sentThisCycle);
+    if (validRecipients.length > remaining) {
       throw new ValidationError(
         remaining === 0
-          ? `You have used all ${CYCLE_MERIT_LIMIT} merits for this cycle.`
-          : `You only have ${remaining} merit${remaining === 1 ? '' : 's'} left in this cycle.`
+          ? 'You have used all your merits for this monthly cycle.'
+          : `You only have ${remaining} merit${remaining === 1 ? '' : 's'} left this cycle.`
       );
     }
 
-    const awardedTo: string[] = [];
-    for (const recipient of validRecipients) {
-      await MeritAward.create({
+    await MeritAward.insertMany(
+      validRecipients.map((recipient) => ({
         senderId: user._id,
         recipientId: recipient._id,
         badgeCode: merit.code,
@@ -459,27 +380,29 @@ export async function POST(req: NextRequest) {
         badgeEmoji: merit.emoji,
         points: merit.points,
         note: body.message,
-      });
-      awardedTo.push(recipient.username);
+      }))
+    );
 
-      await dispatchNotification({
-        recipientId: recipient._id,
-        actorId: user._id,
-        type: 'MERIT_AWARDED',
-        category: 'important',
-        title: `Merit earned: ${merit.name}`,
-        message: `@${user.username} recognized you for ${merit.name} (+${merit.points} pts).`,
-        actionUrl: '/gifts',
-      });
-    }
+    await Promise.all(
+      validRecipients.map((recipient) =>
+        dispatchNotification({
+          recipientId: recipient._id,
+          actorId: user._id,
+          type: 'MERIT_AWARDED',
+          category: 'important',
+          title: `Merit earned: ${merit.name}`,
+          message: `@${user.username} recognized you with ${merit.name} (+${merit.points} pts).`,
+          actionUrl: '/gifts',
+        })
+      )
+    );
 
     return apiSuccess(
       {
         sent: true,
         type: 'merit',
-        merit,
-        awardedTo,
-        remaining: Math.max(0, remaining - awardedTo.length),
+        count: validRecipients.length,
+        remaining: Math.max(0, remaining - validRecipients.length),
       },
       undefined,
       201

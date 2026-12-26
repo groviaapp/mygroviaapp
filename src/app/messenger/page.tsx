@@ -21,7 +21,7 @@ const MessengerClient = dynamic(
 
 export default function MessengerPage() {
   return (
-    <AppShell collapsedDesktopSidebar hideRightRail hideMobileChrome viewportLocked>
+    <AppShell collapseDesktopSidebar hideRightRail hideMobileChrome viewportLocked>
       <MessengerClient />
     </AppShell>
   );

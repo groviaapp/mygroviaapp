@@ -4,16 +4,10 @@ import { getOptionalAuth } from '@/lib/auth/session';
 import { apiError, apiSuccess, ForbiddenError, NotFoundError } from '@/lib/api-response';
 import { User } from '@/models/User';
 import { Block, Follow, Mute } from '@/models/SocialGraph';
-import { MeritAward, UserProMembership, VirtualGiftLog } from '@/models/Monetization';
+import { MeritAward, UserProMembership } from '@/models/Monetization';
 import { FollowStatus, UserStatus } from '@/types/enums';
 import { isObjectIdLike } from '@/lib/hashids';
 import { resolveMediaUrl } from '@/lib/media-url';
-import {
-  computeMeritLevel,
-  computeSystemBadges,
-  evaluateAchievementBadges,
-  getMeritCatalogByCode,
-} from '@/lib/merits';
 
 export async function GET(
   req: NextRequest,
@@ -103,58 +97,45 @@ export async function GET(
       );
     }
 
-    const [receivedMerits, meritsGivenCount, giftsSentCount, isProActive] = await Promise.all([
-      MeritAward.find({ recipientId: target._id })
-        .select('badgeCode badgeName badgeEmoji points')
-        .lean(),
-      MeritAward.countDocuments({ senderId: target._id }),
-      VirtualGiftLog.countDocuments({ senderId: target._id }),
-      UserProMembership.exists({
+    const [activePro, meritAwards] = await Promise.all([
+      UserProMembership.findOne({
         userId: target._id,
         status: 'active',
         expiresAt: { $gt: new Date() },
-      }),
+      })
+        .select('packageName')
+        .lean(),
+      MeritAward.find({ recipientId: target._id })
+        .sort({ createdAt: -1 })
+        .limit(30)
+        .populate('senderId', 'username firstName lastName avatar')
+        .lean(),
     ]);
 
-    const meritPoints = receivedMerits.reduce((sum, m) => sum + Number(m.points || 0), 0);
-    const meritLevel = computeMeritLevel(meritPoints);
-    const systemBadges = computeSystemBadges({
-      role: target.role,
-      verified: Boolean(target.verified),
-      emailVerified: Boolean(target.emailVerifiedAt),
-      isPro: Boolean(isProActive),
-      meritPoints,
-      publicationsCount: target.publicationsCount || 0,
-      createdAt: target.createdAt,
-    });
-    const meritGroupMap = new Map<
-      string,
-      { code: string; name: string; emoji: string; imageUrl?: string; count: number; points: number }
-    >();
-    for (const m of receivedMerits) {
-      const prev = meritGroupMap.get(m.badgeCode);
-      if (prev) {
-        prev.count += 1;
-        prev.points += Number(m.points || 0);
-      } else {
-        meritGroupMap.set(m.badgeCode, {
-          code: m.badgeCode,
-          name: m.badgeName,
-          emoji: m.badgeEmoji,
-          imageUrl: getMeritCatalogByCode(m.badgeCode)?.imageUrl,
-          count: 1,
-          points: Number(m.points || 0),
-        });
-      }
+    const meritCategoryCounts: Record<string, number> = {};
+    let meritTotalPoints = 0;
+    const legacyMap: Record<string, string> = {
+      helpful: 'collaboration',
+      top_creator: 'quality',
+      community_builder: 'integrity',
+      mentor: 'respect',
+    };
+    for (const m of meritAwards) {
+      const code = legacyMap[m.badgeCode] || m.badgeCode;
+      meritCategoryCounts[code] = (meritCategoryCounts[code] || 0) + 1;
+      meritTotalPoints += Number(m.points || 0);
     }
-    const unlockedBadges = evaluateAchievementBadges({
-      publicationsCount: target.publicationsCount || 0,
-      followersCount: target.followersCount || 0,
-      verified: Boolean(target.verified),
-      meritPoints,
-      meritsGivenCount,
-      giftsSentCount,
-    }).filter((b) => b.unlocked);
+
+    const badges: string[] = [];
+    if (target.verified) badges.push('verified');
+    if (activePro) badges.push('pro');
+    if (target.role === 'root' || target.role === 'admin') badges.push('admin');
+    else if (target.role === 'moderator') badges.push('moderator');
+    if (target.emailVerifiedAt) badges.push('email_verified');
+    if (meritAwards.length >= 3 || (target.followersCount || 0) >= 25) badges.push('trusted');
+    if (target.createdAt && new Date(target.createdAt).getFullYear() <= 2026) {
+      badges.push('founder');
+    }
 
     return apiSuccess({
       id: String(target._id),
@@ -165,30 +146,22 @@ export async function GET(
       category: target.category,
       bio: target.bio,
       website: target.website,
-      avatar: resolveMediaUrl(target.avatar) || '/assets/avatars/default-avatar.png',
+      avatar: resolveMediaUrl(target.avatar) || '/assets/avatars/placeholder.jpg',
       cover: resolveMediaUrl(target.cover) || '/assets/covers/default-cover.png',
       verified: target.verified,
+      role: target.role,
+      badges,
+      proPackageName: activePro?.packageName || null,
+      meritsSummary: {
+        totalAwards: meritAwards.length,
+        totalPoints: meritTotalPoints,
+        byCategory: meritCategoryCounts,
+      },
       type: target.type,
       publicationsCount: target.publicationsCount,
       followersCount: target.followersCount,
       followingCount: target.followingCount,
       socialLinks: target.socialLinks || [],
-      systemBadges,
-      meritSummary: {
-        totalPoints: meritPoints,
-        awardsCount: receivedMerits.length,
-        level: meritLevel,
-        topMerits: Array.from(meritGroupMap.values())
-          .sort((a, b) => b.points - a.points)
-          .slice(0, 6),
-        unlockedBadges: unlockedBadges.map((b) => ({
-          code: b.code,
-          name: b.name,
-          description: b.description,
-          emoji: b.emoji,
-          accentColor: b.accentColor,
-        })),
-      },
       email: canSee(Boolean(priv?.emailPrivacy)) ? target.email : null,
       phone: canSee(Boolean(priv?.phonePrivacy)) ? target.phone : null,
       country: canSee(Boolean(priv?.countryPrivacy)) ? target.country : null,

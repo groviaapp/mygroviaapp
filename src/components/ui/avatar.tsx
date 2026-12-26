@@ -1,7 +1,6 @@
 'use client';
 
 import * as React from 'react';
-import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { resolveMediaUrl } from '@/lib/media-url';
 
@@ -117,16 +116,23 @@ export function Avatar({
   );
 }
 
-export function VerifiedBadge({ className }: { className?: string }) {
+export function VerifiedBadge({
+  className,
+  size = 16,
+}: {
+  className?: string;
+  size?: number;
+}) {
   return (
-    <span
-      title="Verified"
-      className={cn(
-        'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-brand-900 text-white align-middle',
-        className
-      )}
-    >
-      <Check className="h-2.5 w-2.5 stroke-[3]" />
-    </span>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src="/assets/badges/verified_badge.svg"
+      alt="Verified"
+      title="Verified User"
+      width={size}
+      height={size}
+      className={cn('inline-block shrink-0 align-middle select-none', className)}
+      style={{ width: size, height: size }}
+    />
   );
 }

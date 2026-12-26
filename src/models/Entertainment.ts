@@ -82,7 +82,7 @@ export const MovieListing: Model<IMovieListingDocument> =
   mongoose.model<IMovieListingDocument>('MovieListing', MovieListingSchema);
 
 // ============================================================================
-// 3. Opt-In Dating
+// 3. Opt-In Dating (Full Social-Node Nova Parity)
 // ============================================================================
 export interface IDatingProfileDocument extends Document {
   _id: Types.ObjectId;
@@ -91,15 +91,16 @@ export interface IDatingProfileDocument extends Document {
   age: number;
   gender: 'male' | 'female' | 'other';
   interestedIn: 'everyone' | 'male' | 'female';
-  lookingFor: 'relationship' | 'casual' | 'friends' | 'networking' | 'open';
-  occupation: string;
   minAge: number;
   maxAge: number;
+  maxDistanceKm: number;
   city: string;
-  country: string;
   bio: string;
   interests: string[];
   photos: string[];
+  hideAge: boolean;
+  hideFromFriends: boolean;
+  incognito: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -111,19 +112,16 @@ const DatingProfileSchema = new Schema<IDatingProfileDocument>(
     age: { type: Number, required: true, min: 18, max: 99 },
     gender: { type: String, enum: ['male', 'female', 'other'], default: 'other' },
     interestedIn: { type: String, enum: ['everyone', 'male', 'female'], default: 'everyone' },
-    lookingFor: {
-      type: String,
-      enum: ['relationship', 'casual', 'friends', 'networking', 'open'],
-      default: 'open',
-    },
-    occupation: { type: String, default: '', trim: true, maxlength: 100 },
     minAge: { type: Number, default: 18, min: 18, max: 99 },
-    maxAge: { type: Number, default: 60, min: 18, max: 99 },
+    maxAge: { type: Number, default: 55, min: 18, max: 99 },
+    maxDistanceKm: { type: Number, default: 100, min: 1, max: 5000 },
     city: { type: String, default: '', trim: true, maxlength: 100 },
-    country: { type: String, default: '', trim: true, maxlength: 100 },
     bio: { type: String, default: '', trim: true, maxlength: 600 },
     interests: { type: [String], default: [] },
     photos: { type: [String], default: [] },
+    hideAge: { type: Boolean, default: false },
+    hideFromFriends: { type: Boolean, default: false },
+    incognito: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
@@ -135,7 +133,8 @@ export const DatingProfile: Model<IDatingProfileDocument> =
 export interface IDatingSwipeDocument extends Document {
   swiperId: Types.ObjectId;
   targetId: Types.ObjectId;
-  action: 'like' | 'pass' | 'superlike';
+  action: 'like' | 'pass' | 'super';
+  message?: string;
   isMatch: boolean;
   chatId?: Types.ObjectId | null;
   createdAt: Date;
@@ -145,7 +144,8 @@ const DatingSwipeSchema = new Schema<IDatingSwipeDocument>(
   {
     swiperId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     targetId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    action: { type: String, enum: ['like', 'pass', 'superlike'], required: true },
+    action: { type: String, enum: ['like', 'pass', 'super'], required: true },
+    message: { type: String, default: '', maxlength: 400 },
     isMatch: { type: Boolean, default: false, index: true },
     chatId: { type: Schema.Types.ObjectId, ref: 'Chat', default: null },
   },

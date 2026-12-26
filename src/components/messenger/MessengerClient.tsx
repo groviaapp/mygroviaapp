@@ -2527,7 +2527,7 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
   };
 
   return (
-    <div className="w-full h-full flex justify-center bg-bg-pr overflow-hidden overscroll-none">
+    <div className="w-full h-full flex bg-bg-pr overflow-hidden overscroll-none">
       <div
         className={cn(
           'flex overflow-hidden bg-bg-pr w-full h-full overscroll-none',
@@ -2535,8 +2535,6 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
           (isDraggingLeft || isDraggingRight) && 'select-none cursor-col-resize'
         )}
       >
-        {/* AppShell now renders the collapsed icon-only desktop sidebar on the left */}
-
       {/* Left Conversation List (100% PHP MessengerNavbar.vue + SidebarContainer.vue + ChatItem.vue parity, resizable) */}
       <div
         style={{

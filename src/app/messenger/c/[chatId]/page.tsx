@@ -23,7 +23,7 @@ const MessengerClient = dynamic(
 export default function MessengerChatPage() {
   const params = useParams<{ chatId: string }>();
   return (
-    <AppShell collapsedDesktopSidebar hideRightRail hideMobileChrome viewportLocked>
+    <AppShell collapseDesktopSidebar hideRightRail hideMobileChrome viewportLocked>
       <MessengerClient activeChatId={params.chatId} />
     </AppShell>
   );

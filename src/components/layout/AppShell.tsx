@@ -91,7 +91,7 @@ export function AppShell({
   fullWidth = false,
   hideMobileChrome = false,
   hideDesktopSidebar = false,
-  collapsedDesktopSidebar = false,
+  collapseDesktopSidebar = false,
   hideMobileHeader = false,
   viewportLocked: propsViewportLocked,
 }: {
@@ -100,7 +100,7 @@ export function AppShell({
   fullWidth?: boolean;
   hideMobileChrome?: boolean;
   hideDesktopSidebar?: boolean;
-  collapsedDesktopSidebar?: boolean;
+  collapseDesktopSidebar?: boolean;
   hideMobileHeader?: boolean;
   viewportLocked?: boolean;
 }) {
@@ -476,39 +476,55 @@ export function AppShell({
             showContactsSidebar && 'min-[1200px]:pr-[4.7rem]'
           )}
         >
-          <div className={cn('w-full flex', fullWidth ? 'max-w-full h-full' : 'max-w-[1260px] xl:max-w-[1300px] justify-center')}>
-            {/* Desktop Sticky Left Sidebar (Full X.com-proportioned 275px OR collapsed icon-only 72px on Messages) */}
+          <div
+            className={cn(
+              'w-full flex',
+              fullWidth ? 'max-w-full h-full' : 'max-w-[1260px] xl:max-w-[1300px] justify-center',
+              viewportLocked && 'h-full'
+            )}
+          >
+            {/* Desktop Sticky Left Sidebar (Full 275px nav column OR collapsed 72px icon-only rail on Messenger) */}
             {!hideDesktopSidebar && (
               <aside
                 className={cn(
                   'hidden md:flex sticky top-0 h-screen z-40 shrink-0 flex-col justify-between border-r border-bord-pr bg-bg-pr',
-                  collapsedDesktopSidebar ? 'w-[72px] items-center border-l border-bord-pr' : 'w-[255px] xl:w-[275px]'
+                  collapseDesktopSidebar ? 'w-[72px] items-center border-l border-bord-pr' : 'w-[255px] xl:w-[275px]'
                 )}
               >
                 {/* Logo Header */}
-                <div className={cn('shrink-0 pt-3 mb-1', collapsedDesktopSidebar ? 'px-2 flex justify-center' : 'px-2.5 xl:px-3')}>
+                <div
+                  className={cn(
+                    'shrink-0 pt-3 mb-1',
+                    collapseDesktopSidebar ? 'px-2 flex justify-center w-full' : 'px-2.5 xl:px-3'
+                  )}
+                >
                   <Link
                     href="/"
                     title={appName}
                     aria-label={appName}
                     className={cn(
                       'inline-flex items-center justify-center rounded-full hover:bg-fill-qt/60 transition-colors',
-                      collapsedDesktopSidebar ? 'size-11' : 'px-3 py-2.5'
+                      collapseDesktopSidebar ? 'size-12' : 'px-3 py-2.5'
                     )}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={collapsedDesktopSidebar ? '/assets/logos/favicon.png' : logoSrc}
+                      src={collapseDesktopSidebar ? '/assets/logos/favicon.png' : logoSrc}
                       alt={appName}
-                      className={cn('object-contain', collapsedDesktopSidebar ? 'size-7' : 'h-7 w-auto')}
+                      className={collapseDesktopSidebar ? 'size-7 object-contain rounded-lg' : 'h-7 w-auto object-contain'}
                       suppressHydrationWarning
                     />
                   </Link>
                 </div>
 
-                {/* Main Nav Column (Full X.com proportions OR collapsed icon-only rail) */}
-                <div className={cn('flex-1 min-h-0 overflow-y-auto hidden-scroll py-1', collapsedDesktopSidebar ? 'w-full px-2' : 'px-2.5 xl:px-3')}>
-                  <nav className={cn('flex flex-col gap-0.5', collapsedDesktopSidebar ? 'items-center' : 'items-start')}>
+                {/* Main Nav Column (X.com menu proportions OR collapsed icon-only rail) */}
+                <div
+                  className={cn(
+                    'flex-1 min-h-0 overflow-y-auto hidden-scroll py-1 w-full',
+                    collapseDesktopSidebar ? 'px-2' : 'px-2.5 xl:px-3'
+                  )}
+                >
+                  <nav className={cn('flex flex-col gap-0.5', collapseDesktopSidebar ? 'items-center' : 'items-start')}>
                     {navItems.map((item) => {
                       const Icon = item.icon;
                       const isActive = item.matchPrefix
@@ -521,18 +537,18 @@ export function AppShell({
                         <Link
                           key={item.id}
                           href={item.href}
-                          title={collapsedDesktopSidebar ? item.label : undefined}
+                          title={collapseDesktopSidebar ? item.label : undefined}
                           aria-label={item.label}
-                          className={cn('block group', collapsedDesktopSidebar ? 'w-auto' : 'w-full')}
+                          className={cn('block group', collapseDesktopSidebar ? 'w-auto' : 'w-full')}
                         >
                           <div
                             className={cn(
                               'inline-flex max-w-full items-center rounded-full transition-colors duration-150',
-                              collapsedDesktopSidebar ? 'size-11 justify-center p-0' : 'gap-5 pl-3 pr-5 py-2.5',
+                              collapseDesktopSidebar ? 'justify-center size-12' : 'gap-5 pl-3 pr-5 py-2.5',
                               isActive
                                 ? cn(
-                                    'text-lab-pr font-bold',
-                                    collapsedDesktopSidebar ? 'bg-fill-qt/80' : 'group-hover:bg-fill-qt/70'
+                                    'text-lab-pr font-bold group-hover:bg-fill-qt/70',
+                                    collapseDesktopSidebar && 'bg-fill-qt/70'
                                   )
                                 : 'text-lab-pr2 font-normal group-hover:bg-fill-qt/60 group-hover:text-lab-pr'
                             )}
@@ -540,8 +556,7 @@ export function AppShell({
                             <span className="relative size-[26px] shrink-0 flex items-center justify-center">
                               <Icon
                                 className={cn(
-                                  'transition-transform duration-150 group-hover:scale-105',
-                                  collapsedDesktopSidebar ? 'size-[24px]' : 'size-[26px]',
+                                  'size-[26px] transition-transform duration-150 group-hover:scale-105',
                                   isActive ? 'text-lab-pr stroke-[2.35]' : 'text-lab-pr2 stroke-[1.85]'
                                 )}
                               />
@@ -551,7 +566,7 @@ export function AppShell({
                                 </span>
                               )}
                             </span>
-                            {!collapsedDesktopSidebar && (
+                            {!collapseDesktopSidebar && (
                               <span className="text-[20px] leading-6 tracking-[-0.01em] truncate">
                                 {item.isLoadingAuth ? (
                                   <span className="inline-block h-4 w-24 rounded-md fb-shimmer" aria-hidden="true" />
@@ -607,7 +622,7 @@ export function AppShell({
                               isMoreOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
                             )}
                           >
-                            <div className={cn('overflow-hidden flex flex-col gap-0.5', collapsedDesktopSidebar ? 'items-center' : 'items-start')}>
+                            <div className={cn('overflow-hidden flex flex-col gap-0.5', collapseDesktopSidebar ? 'items-center' : 'items-start')}>
                               {moreLinks.map((mItem) => {
                                 const MIcon = mItem.icon;
                                 const isActive = pathname.startsWith(mItem.href);
@@ -615,19 +630,19 @@ export function AppShell({
                                   <Link
                                     key={mItem.href}
                                     href={mItem.href}
-                                    tabIndex={isMoreOpen ? 0 : -1}
-                                    title={collapsedDesktopSidebar ? mItem.label : undefined}
+                                    title={collapseDesktopSidebar ? mItem.label : undefined}
                                     aria-label={mItem.label}
-                                    className={cn('block group', collapsedDesktopSidebar ? 'w-auto' : 'w-full')}
+                                    tabIndex={isMoreOpen ? 0 : -1}
+                                    className={cn('block group', collapseDesktopSidebar ? 'w-auto' : 'w-full')}
                                   >
                                     <div
                                       className={cn(
                                         'inline-flex max-w-full items-center rounded-full transition-colors duration-150',
-                                        collapsedDesktopSidebar ? 'size-11 justify-center p-0' : 'gap-5 pl-3 pr-5 py-2.5',
+                                        collapseDesktopSidebar ? 'justify-center size-12' : 'gap-5 pl-3 pr-5 py-2.5',
                                         isActive
                                           ? cn(
-                                              'text-lab-pr font-bold',
-                                              collapsedDesktopSidebar ? 'bg-fill-qt/80' : 'group-hover:bg-fill-qt/70'
+                                              'text-lab-pr font-bold group-hover:bg-fill-qt/70',
+                                              collapseDesktopSidebar && 'bg-fill-qt/70'
                                             )
                                           : 'text-lab-pr2 font-normal group-hover:bg-fill-qt/60 group-hover:text-lab-pr'
                                       )}
@@ -635,15 +650,14 @@ export function AppShell({
                                       <span className="size-[26px] shrink-0 flex items-center justify-center">
                                         <MIcon
                                           className={cn(
-                                            'transition-transform duration-150 group-hover:scale-105',
-                                            collapsedDesktopSidebar ? 'size-[24px]' : 'size-[26px]',
+                                            'size-[26px] transition-transform duration-150 group-hover:scale-105',
                                             isActive
                                               ? 'text-lab-pr stroke-[2.35]'
                                               : 'text-lab-pr2 stroke-[1.85]'
                                           )}
                                         />
                                       </span>
-                                      {!collapsedDesktopSidebar && (
+                                      {!collapseDesktopSidebar && (
                                         <span className="text-[20px] leading-6 tracking-[-0.01em] truncate">
                                           {mItem.label}
                                         </span>
@@ -658,20 +672,20 @@ export function AppShell({
                               <button
                                 type="button"
                                 tabIndex={isMoreOpen ? 0 : -1}
-                                onClick={toggleTheme}
-                                title={collapsedDesktopSidebar ? (theme === 'dark' ? 'Light theme' : 'Dark theme') : undefined}
+                                title={collapseDesktopSidebar ? (theme === 'dark' ? 'Light theme' : 'Dark theme') : undefined}
                                 aria-label={theme === 'dark' ? 'Light theme' : 'Dark theme'}
-                                className={cn('block text-left cursor-pointer group', collapsedDesktopSidebar ? 'w-auto' : 'w-full')}
+                                onClick={toggleTheme}
+                                className={cn('block text-left cursor-pointer group', collapseDesktopSidebar ? 'w-auto' : 'w-full')}
                               >
-                                <div className={cn('inline-flex max-w-full items-center rounded-full text-lab-pr2 font-normal group-hover:bg-fill-qt/60 group-hover:text-lab-pr transition-colors duration-150', collapsedDesktopSidebar ? 'size-11 justify-center p-0' : 'gap-5 pl-3 pr-5 py-2.5')}>
+                                <div className={cn('inline-flex max-w-full items-center rounded-full text-lab-pr2 font-normal group-hover:bg-fill-qt/60 group-hover:text-lab-pr transition-colors duration-150', collapseDesktopSidebar ? 'justify-center size-12' : 'gap-5 pl-3 pr-5 py-2.5')}>
                                   <span className="size-[26px] shrink-0 flex items-center justify-center">
                                     {theme === 'dark' ? (
-                                      <Sun className={cn('transition-transform duration-150 group-hover:scale-105 text-lab-pr2 stroke-[1.85]', collapsedDesktopSidebar ? 'size-[24px]' : 'size-[26px]')} />
+                                      <Sun className="size-[26px] transition-transform duration-150 group-hover:scale-105 text-lab-pr2 stroke-[1.85]" />
                                     ) : (
-                                      <Moon className={cn('transition-transform duration-150 group-hover:scale-105 text-lab-pr2 stroke-[1.85]', collapsedDesktopSidebar ? 'size-[24px]' : 'size-[26px]')} />
+                                      <Moon className="size-[26px] transition-transform duration-150 group-hover:scale-105 text-lab-pr2 stroke-[1.85]" />
                                     )}
                                   </span>
-                                  {!collapsedDesktopSidebar && (
+                                  {!collapseDesktopSidebar && (
                                     <span className="text-[20px] leading-6 tracking-[-0.01em] truncate">
                                       {theme === 'dark' ? 'Light theme' : 'Dark theme'}
                                     </span>
@@ -679,110 +693,97 @@ export function AppShell({
                                 </div>
                               </button>
 
-                              {!collapsedDesktopSidebar && (
-                                <button
-                                  type="button"
-                                  tabIndex={isMoreOpen ? 0 : -1}
-                                  onClick={() => setHotkeysOpen(true)}
-                                  className="block w-full text-left cursor-pointer group"
-                                >
-                                  <div className="inline-flex max-w-full items-center gap-5 pl-3 pr-5 py-2.5 rounded-full text-lab-pr2 font-normal group-hover:bg-fill-qt/60 group-hover:text-lab-pr transition-colors duration-150">
-                                    <span className="size-[26px] shrink-0 flex items-center justify-center">
-                                      <Keyboard className="size-[26px] transition-transform duration-150 group-hover:scale-105 text-lab-pr2 stroke-[1.85]" />
-                                    </span>
-                                    <span className="text-[20px] leading-6 tracking-[-0.01em] truncate">
-                                      Shortcuts
-                                    </span>
-                                  </div>
-                                </button>
-                              )}
-
-                              {bootstrap?.config?.pwaEnabled !== false && !isPwaInstalled && (
-                                <button
-                                  type="button"
-                                  tabIndex={isMoreOpen ? 0 : -1}
-                                  onClick={() => void promptPwaInstall()}
-                                  title={collapsedDesktopSidebar ? 'Install app' : undefined}
-                                  aria-label="Install app"
-                                  className={cn('block text-left cursor-pointer group', collapsedDesktopSidebar ? 'w-auto' : 'w-full')}
-                                >
-                                  <div className={cn('inline-flex max-w-full items-center rounded-full text-brand-900 font-semibold group-hover:bg-fill-qt/60 transition-colors duration-150', collapsedDesktopSidebar ? 'size-11 justify-center p-0' : 'gap-5 pl-3 pr-5 py-2.5')}>
-                                    <span className="size-[26px] shrink-0 flex items-center justify-center">
-                                      <Download className={cn('transition-transform duration-150 group-hover:scale-105 stroke-[1.95]', collapsedDesktopSidebar ? 'size-[24px]' : 'size-[26px]')} />
-                                    </span>
-                                    {!collapsedDesktopSidebar && (
-                                      <span className="text-[20px] leading-6 tracking-[-0.01em] truncate">
-                                        Install app
+                              {!collapseDesktopSidebar && (
+                                <>
+                                  <button
+                                    type="button"
+                                    tabIndex={isMoreOpen ? 0 : -1}
+                                    onClick={() => setHotkeysOpen(true)}
+                                    className="block w-full text-left cursor-pointer group"
+                                  >
+                                    <div className="inline-flex max-w-full items-center gap-5 pl-3 pr-5 py-2.5 rounded-full text-lab-pr2 font-normal group-hover:bg-fill-qt/60 group-hover:text-lab-pr transition-colors duration-150">
+                                      <span className="size-[26px] shrink-0 flex items-center justify-center">
+                                        <Keyboard className="size-[26px] transition-transform duration-150 group-hover:scale-105 text-lab-pr2 stroke-[1.85]" />
                                       </span>
-                                    )}
-                                  </div>
-                                </button>
-                              )}
-
-                              {user && bootstrap?.previousAccount && (
-                                <button
-                                  type="button"
-                                  tabIndex={isMoreOpen ? 0 : -1}
-                                  disabled={switchingBack}
-                                  onClick={handleQuickSwitchBack}
-                                  title={collapsedDesktopSidebar ? `Switch back to @${bootstrap.previousAccount.username}` : undefined}
-                                  className={cn('block text-left cursor-pointer disabled:opacity-60 group', collapsedDesktopSidebar ? 'w-auto' : 'w-full')}
-                                >
-                                  <div className={cn('inline-flex max-w-full items-center rounded-full text-brand-900 font-semibold group-hover:bg-fill-qt/60 transition-colors duration-150', collapsedDesktopSidebar ? 'size-11 justify-center p-0' : 'gap-5 pl-3 pr-5 py-2.5')}>
-                                    <span className="size-[26px] shrink-0 flex items-center justify-center">
-                                      <RotateCcw className={cn('transition-transform duration-150 group-hover:scale-105 stroke-[1.95]', collapsedDesktopSidebar ? 'size-[24px]' : 'size-[26px]')} />
-                                    </span>
-                                    {!collapsedDesktopSidebar && (
                                       <span className="text-[20px] leading-6 tracking-[-0.01em] truncate">
-                                        @{bootstrap.previousAccount.username}
+                                        Shortcuts
                                       </span>
-                                    )}
-                                  </div>
-                                </button>
-                              )}
+                                    </div>
+                                  </button>
 
-                              {user && (
-                                <button
-                                  type="button"
-                                  tabIndex={isMoreOpen ? 0 : -1}
-                                  onClick={() => setSwitcherOpen(true)}
-                                  title={collapsedDesktopSidebar ? 'Switch account' : undefined}
-                                  aria-label="Switch account"
-                                  className={cn('block text-left cursor-pointer group', collapsedDesktopSidebar ? 'w-auto' : 'w-full')}
-                                >
-                                  <div className={cn('inline-flex max-w-full items-center rounded-full text-lab-pr2 font-normal group-hover:bg-fill-qt/60 group-hover:text-lab-pr transition-colors duration-150', collapsedDesktopSidebar ? 'size-11 justify-center p-0' : 'gap-5 pl-3 pr-5 py-2.5')}>
-                                    <span className="size-[26px] shrink-0 flex items-center justify-center">
-                                      <Users className={cn('transition-transform duration-150 group-hover:scale-105 text-lab-pr2 stroke-[1.85]', collapsedDesktopSidebar ? 'size-[24px]' : 'size-[26px]')} />
-                                    </span>
-                                    {!collapsedDesktopSidebar && (
-                                      <span className="text-[20px] leading-6 tracking-[-0.01em] truncate">
-                                        Switch account
-                                      </span>
-                                    )}
-                                  </div>
-                                </button>
-                              )}
+                                  {bootstrap?.config?.pwaEnabled !== false && !isPwaInstalled && (
+                                    <button
+                                      type="button"
+                                      tabIndex={isMoreOpen ? 0 : -1}
+                                      onClick={() => void promptPwaInstall()}
+                                      className="block w-full text-left cursor-pointer group"
+                                    >
+                                      <div className="inline-flex max-w-full items-center gap-5 pl-3 pr-5 py-2.5 rounded-full text-brand-900 font-semibold group-hover:bg-fill-qt/60 transition-colors duration-150">
+                                        <span className="size-[26px] shrink-0 flex items-center justify-center">
+                                          <Download className="size-[26px] transition-transform duration-150 group-hover:scale-105 stroke-[1.95]" />
+                                        </span>
+                                        <span className="text-[20px] leading-6 tracking-[-0.01em] truncate">
+                                          Install app
+                                        </span>
+                                      </div>
+                                    </button>
+                                  )}
 
-                              {user && (
-                                <button
-                                  type="button"
-                                  tabIndex={isMoreOpen ? 0 : -1}
-                                  onClick={logout}
-                                  title={collapsedDesktopSidebar ? 'Log out' : undefined}
-                                  aria-label="Log out"
-                                  className={cn('block text-left cursor-pointer group', collapsedDesktopSidebar ? 'w-auto' : 'w-full')}
-                                >
-                                  <div className={cn('inline-flex max-w-full items-center rounded-full text-red-900 font-normal group-hover:bg-fill-qt/60 transition-colors duration-150', collapsedDesktopSidebar ? 'size-11 justify-center p-0' : 'gap-5 pl-3 pr-5 py-2.5')}>
-                                    <span className="size-[26px] shrink-0 flex items-center justify-center">
-                                      <LogOut className={cn('transition-transform duration-150 group-hover:scale-105 stroke-[1.85]', collapsedDesktopSidebar ? 'size-[24px]' : 'size-[26px]')} />
-                                    </span>
-                                    {!collapsedDesktopSidebar && (
-                                      <span className="text-[20px] leading-6 tracking-[-0.01em] truncate">
-                                        Log out
-                                      </span>
-                                    )}
-                                  </div>
-                                </button>
+                                  {user && bootstrap?.previousAccount && (
+                                    <button
+                                      type="button"
+                                      tabIndex={isMoreOpen ? 0 : -1}
+                                      disabled={switchingBack}
+                                      onClick={handleQuickSwitchBack}
+                                      className="block w-full text-left cursor-pointer disabled:opacity-60 group"
+                                    >
+                                      <div className="inline-flex max-w-full items-center gap-5 pl-3 pr-5 py-2.5 rounded-full text-brand-900 font-semibold group-hover:bg-fill-qt/60 transition-colors duration-150">
+                                        <span className="size-[26px] shrink-0 flex items-center justify-center">
+                                          <RotateCcw className="size-[26px] transition-transform duration-150 group-hover:scale-105 stroke-[1.95]" />
+                                        </span>
+                                        <span className="text-[20px] leading-6 tracking-[-0.01em] truncate">
+                                          @{bootstrap.previousAccount.username}
+                                        </span>
+                                      </div>
+                                    </button>
+                                  )}
+
+                                  {user && (
+                                    <button
+                                      type="button"
+                                      tabIndex={isMoreOpen ? 0 : -1}
+                                      onClick={() => setSwitcherOpen(true)}
+                                      className="block w-full text-left cursor-pointer group"
+                                    >
+                                      <div className="inline-flex max-w-full items-center gap-5 pl-3 pr-5 py-2.5 rounded-full text-lab-pr2 font-normal group-hover:bg-fill-qt/60 group-hover:text-lab-pr transition-colors duration-150">
+                                        <span className="size-[26px] shrink-0 flex items-center justify-center">
+                                          <Users className="size-[26px] transition-transform duration-150 group-hover:scale-105 text-lab-pr2 stroke-[1.85]" />
+                                        </span>
+                                        <span className="text-[20px] leading-6 tracking-[-0.01em] truncate">
+                                          Switch account
+                                        </span>
+                                      </div>
+                                    </button>
+                                  )}
+
+                                  {user && (
+                                    <button
+                                      type="button"
+                                      tabIndex={isMoreOpen ? 0 : -1}
+                                      onClick={logout}
+                                      className="block w-full text-left cursor-pointer group"
+                                    >
+                                      <div className="inline-flex max-w-full items-center gap-5 pl-3 pr-5 py-2.5 rounded-full text-red-900 font-normal group-hover:bg-fill-qt/60 transition-colors duration-150">
+                                        <span className="size-[26px] shrink-0 flex items-center justify-center">
+                                          <LogOut className="size-[26px] transition-transform duration-150 group-hover:scale-105 stroke-[1.85]" />
+                                        </span>
+                                        <span className="text-[20px] leading-6 tracking-[-0.01em] truncate">
+                                          Log out
+                                        </span>
+                                      </div>
+                                    </button>
+                                  )}
+                                </>
                               )}
                             </div>
                           </div>
@@ -792,15 +793,15 @@ export function AppShell({
                             type="button"
                             aria-controls="site-nav-more"
                             aria-expanded={isMoreOpen}
-                            title={collapsedDesktopSidebar ? (isMoreOpen ? 'See Less' : 'See More') : undefined}
+                            title={collapseDesktopSidebar ? (isMoreOpen ? 'See Less' : 'See More') : undefined}
                             aria-label={isMoreOpen ? 'See Less' : 'See More'}
                             onClick={() => setMoreExpanded((o) => !o)}
-                            className={cn('block cursor-pointer group', collapsedDesktopSidebar ? 'mx-auto w-auto' : 'w-full text-left')}
+                            className={cn('block text-left cursor-pointer group', collapseDesktopSidebar ? 'mx-auto w-auto' : 'w-full')}
                           >
                             <div
                               className={cn(
                                 'inline-flex max-w-full items-center rounded-full text-lab-pr2 font-normal group-hover:bg-fill-qt/60 group-hover:text-lab-pr transition-colors duration-150',
-                                collapsedDesktopSidebar ? 'size-11 justify-center p-0' : 'gap-5 pl-3 pr-5 py-2.5'
+                                collapseDesktopSidebar ? 'justify-center size-12' : 'gap-5 pl-3 pr-5 py-2.5'
                               )}
                             >
                               <span className="size-[26px] shrink-0 rounded-full bg-fill-qt flex items-center justify-center">
@@ -811,7 +812,7 @@ export function AppShell({
                                   )}
                                 />
                               </span>
-                              {!collapsedDesktopSidebar && (
+                              {!collapseDesktopSidebar && (
                                 <span className="text-[20px] leading-6 tracking-[-0.01em]">
                                   {isMoreOpen ? 'See Less' : 'See More'}
                                 </span>
@@ -824,27 +825,27 @@ export function AppShell({
                   </nav>
                 </div>
 
-                {/* Fixed Bottom-Left User Profile Pill (Compact avatar when collapsed, X.com pill when expanded) */}
+                {/* Fixed Bottom-Left User Profile Pill (Full OR Compact Icon-Only Avatar) */}
                 <div
                   className={cn(
-                    'shrink-0 mt-auto pb-3 pt-2 border-t border-bord-tr/60 bg-bg-pr',
-                    collapsedDesktopSidebar ? 'w-full px-2 flex justify-center' : 'px-2.5 xl:px-3'
+                    'shrink-0 mt-auto pb-3 pt-2 border-t border-bord-tr/60 bg-bg-pr w-full',
+                    collapseDesktopSidebar ? 'px-2 flex justify-center' : 'px-2.5 xl:px-3'
                   )}
                 >
                   {user && (
-                    <div className={collapsedDesktopSidebar ? '' : 'mb-2'}>
+                    <div className={collapseDesktopSidebar ? '' : 'mb-2'}>
                       <button
                         type="button"
                         onClick={() => setSwitcherOpen(true)}
                         className={cn(
-                          'flex items-center rounded-full hover:bg-fill-qt transition-colors cursor-pointer group',
-                          collapsedDesktopSidebar ? 'p-1 justify-center' : 'w-full gap-3 p-2.5 text-left'
+                          'flex items-center rounded-full hover:bg-fill-qt transition-colors cursor-pointer group text-left',
+                          collapseDesktopSidebar ? 'justify-center size-12' : 'w-full gap-3 p-2.5'
                         )}
                         title={`Signed in as @${user.username} · Click to switch account`}
                         aria-label="Account options"
                       >
                         <Avatar src={user.avatar} alt={user.username} size="md" className="!size-10 shrink-0 ring-1 ring-bord-pr" />
-                        {!collapsedDesktopSidebar && (
+                        {!collapseDesktopSidebar && (
                           <>
                             <div className="flex-1 min-w-0">
                               <p className="text-[15px] font-bold text-lab-pr truncate leading-5">
@@ -859,48 +860,48 @@ export function AppShell({
                     </div>
                   )}
 
-                  {!collapsedDesktopSidebar && (
+                  {!collapseDesktopSidebar && (
                     <>
                       <div className="flex flex-wrap mb-2 leading-5">
-                        {features?.businessAccounts !== false && (
-                          <Link href="/business" className="hover:underline text-cap-s text-lab-sc mr-2">
-                            Business account
-                          </Link>
-                        )}
-                        <button
-                          type="button"
-                          onClick={toggleTheme}
-                          className="hover:underline text-cap-s text-lab-sc mr-2 cursor-pointer"
-                        >
-                          Theme
-                        </button>
-                        {features?.jobs !== false && (
-                          <Link href="/jobs" className="hover:underline text-cap-s text-lab-sc mr-2">
-                            Jobs
-                          </Link>
-                        )}
-                        <Link href="/document/help-center" className="hover:underline text-cap-s text-lab-sc mr-2">
-                          Help center
-                        </Link>
-                        <Link href="/api/v1/docs" target="_blank" className="hover:underline text-cap-s text-lab-sc mr-2">
-                          API
-                        </Link>
-                        <Link href="/document/privacy-policy" className="hover:underline text-cap-s text-lab-sc mr-2">
-                          Privacy policy
-                        </Link>
-                        <Link href="/document/cookies-policy" className="hover:underline text-cap-s text-lab-sc mr-2">
-                          Cookies policy
-                        </Link>
-                        <Link href="/document/terms-of-use" className="hover:underline text-cap-s text-lab-sc mr-2">
-                          Terms
-                        </Link>
-                        {user && (
-                          <Link href="/settings" className="hover:underline text-cap-s text-lab-sc mr-2">
-                            Language
-                          </Link>
-                        )}
-                      </div>
-                      <div className="leading-5">
+                    {features?.businessAccounts !== false && (
+                      <Link href="/business" className="hover:underline text-cap-s text-lab-sc mr-2">
+                        Business account
+                      </Link>
+                    )}
+                    <button
+                      type="button"
+                      onClick={toggleTheme}
+                      className="hover:underline text-cap-s text-lab-sc mr-2 cursor-pointer"
+                    >
+                      Theme
+                    </button>
+                    {features?.jobs !== false && (
+                      <Link href="/jobs" className="hover:underline text-cap-s text-lab-sc mr-2">
+                        Jobs
+                      </Link>
+                    )}
+                    <Link href="/document/help-center" className="hover:underline text-cap-s text-lab-sc mr-2">
+                      Help center
+                    </Link>
+                    <Link href="/api/v1/docs" target="_blank" className="hover:underline text-cap-s text-lab-sc mr-2">
+                      API
+                    </Link>
+                    <Link href="/document/privacy-policy" className="hover:underline text-cap-s text-lab-sc mr-2">
+                      Privacy policy
+                    </Link>
+                    <Link href="/document/cookies-policy" className="hover:underline text-cap-s text-lab-sc mr-2">
+                      Cookies policy
+                    </Link>
+                    <Link href="/document/terms-of-use" className="hover:underline text-cap-s text-lab-sc mr-2">
+                      Terms
+                    </Link>
+                    {user && (
+                      <Link href="/settings" className="hover:underline text-cap-s text-lab-sc mr-2">
+                        Language
+                      </Link>
+                    )}
+                  </div>
+                  <div className="leading-5">
                         <span className="text-cap-s text-lab-sc">
                           {appName} &copy; {new Date().getFullYear()}
                         </span>

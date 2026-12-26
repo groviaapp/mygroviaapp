@@ -12,8 +12,6 @@ import {
   Crown,
   Filter,
   Gift,
-  LayoutGrid,
-  Lock,
   Search,
   Send,
   Star,
@@ -26,28 +24,36 @@ import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
-import { SystemEmblemBadge, SystemEmblemBadgeList } from '@/components/ui/emblem-badge';
+import { Tabs } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
+import {
+  MERIT_CATEGORY_CATALOG,
+  SYSTEM_BADGE_CATALOG,
+  SystemBadgeIcon,
+  SystemBadgeKey,
+  UserBadgesRow,
+} from '@/components/ui/user-badges';
 import { useApp } from '@/components/providers/AppContext';
 import { useToast } from '@/components/providers/ToastProvider';
 import { apiFetch } from '@/lib/api-client';
-import { formatLocalizedDate, formatRelativeTime } from '@/lib/i18n';
-import type {
-  ComputedAchievementBadge,
-  GiftCatalogItem,
-  MeritCatalogItem,
-  MeritLevelInfo,
-  SystemBadgeDef,
-} from '@/lib/merits';
+import { cn } from '@/lib/utils';
 
-interface UserStub {
-  id?: string;
-  _id?: string;
-  username: string;
-  firstName: string;
-  lastName: string;
-  avatar?: string;
-  verified?: boolean;
+interface GiftOption {
+  code: string;
+  name: string;
+  emoji: string;
+  amount: number;
+}
+
+interface MeritOption {
+  code: string;
+  name: string;
+  emoji: string;
+  iconSrc: string;
+  description: string;
+  points: number;
 }
 
 interface LeaderboardEntry {
@@ -58,54 +64,39 @@ interface LeaderboardEntry {
     lastName: string;
     avatar: string;
     verified: boolean;
+    role?: string;
+    badges?: SystemBadgeKey[];
+    proPackageName?: string | null;
   };
   totalPoints: number;
   awardsCount: number;
-  level: MeritLevelInfo;
-  systemBadges: SystemBadgeDef[];
-  topMerits: MeritCatalogItem[];
 }
 
-interface EarnedMeritGroup {
-  code: string;
-  name: string;
-  emoji: string;
-  imageUrl?: string;
-  pointsEach: number;
-  count: number;
-  totalPoints: number;
-  latestNote: string;
-  latestAt: string;
-}
-
-interface MySummaryPayload {
-  user: UserStub;
-  totalPoints: number;
-  awardsCount: number;
-  meritsGivenCount: number;
-  giftsSentCount: number;
-  giftsReceivedCount: number;
-  balance: {
-    max: number;
-    remaining: number;
-    sent: number;
-    received: number;
-    percent: number;
-  };
-  level: MeritLevelInfo;
-  systemBadges: SystemBadgeDef[];
-  earnedMerits: EarnedMeritGroup[];
-  badges: ComputedAchievementBadge[];
-  unlockedBadgesCount: number;
+interface UserSearchCandidate {
+  id: string;
+  username: string;
+  firstName: string;
+  lastName: string;
+  avatar: string;
+  verified?: boolean;
 }
 
 interface GiftsPayload {
   currency: string;
-  cycle: { startDate: string; endDate: string };
-  gifts: GiftCatalogItem[];
-  merits: MeritCatalogItem[];
-  allSystemBadges: SystemBadgeDef[];
-  mySummary: MySummaryPayload | null;
+  gifts: GiftOption[];
+  merits: MeritOption[];
+  cycle: {
+    startDate: string;
+    endDate: string;
+  };
+  meritsBalance: {
+    max: number;
+    sent: number;
+    received: number;
+    remaining: number;
+  };
+  viewerBadges: SystemBadgeKey[];
+  viewerProPackage?: string | null;
   leaderboard: LeaderboardEntry[];
   recentGifts: Array<{
     id: string;
@@ -114,84 +105,71 @@ interface GiftsPayload {
     amount: number;
     currency: string;
     message: string;
-    sender?: UserStub;
-    recipient?: UserStub;
     createdAt: string;
+    sender?: { username: string; firstName: string; lastName: string; avatar?: string };
+    recipient?: { username: string; firstName: string; lastName: string; avatar?: string };
   }>;
   recentMerits: Array<{
     id: string;
     badgeCode: string;
     badgeName: string;
     badgeEmoji: string;
-    imageUrl?: string;
+    iconSrc: string;
     points: number;
     note: string;
-    sender?: UserStub;
-    recipient?: UserStub;
     createdAt: string;
+    sender?: { username: string; firstName: string; lastName: string; avatar?: string };
+    recipient?: { username: string; firstName: string; lastName: string; avatar?: string };
   }>;
+}
+
+function formatCycleDate(iso?: string) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 export default function GiftsAndMeritsPage() {
   const router = useRouter();
-  const { user, locale } = useApp();
+  const { user } = useApp();
   const { success, error } = useToast();
 
+  const [tab, setTab] = useState<'merits' | 'badges' | 'gifts'>('merits');
   const [data, setData] = useState<GiftsPayload | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Social-Node merits.ejs filters
-  const [categoryFilter, setCategoryFilter] = useState('all');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
-  const [appliedFilters, setAppliedFilters] = useState({
-    category: 'all',
-    startDate: '',
-    endDate: '',
-  });
+  // Filters matching Social-Node merits.ejs
+  const [filterCategory, setFilterCategory] = useState('all');
+  const [filterStartDate, setFilterStartDate] = useState('');
+  const [filterEndDate, setFilterEndDate] = useState('');
 
-  // Lower feed section switcher
-  const [sectionTab, setSectionTab] = useState<'recent' | 'badges' | 'gifts'>('recent');
-
-  // Social-Node ajax.merits.publisher.ejs Send Merit / Gift Modal
-  const [publisherOpen, setPublisherOpen] = useState(false);
-  const [publisherMode, setPublisherMode] = useState<'award_merit' | 'send_gift'>('award_merit');
-  const [selectedRecipients, setSelectedRecipients] = useState<UserStub[]>([]);
+  // Send Merit modal state (matching Social-Node ajax.merits.publisher.ejs)
+  const [meritModalOpen, setMeritModalOpen] = useState(false);
+  const [selectedRecipients, setSelectedRecipients] = useState<string[]>([]);
   const [recipientQuery, setRecipientQuery] = useState('');
-  const [recipientResults, setRecipientResults] = useState<UserStub[]>([]);
-  const [searchingRecipients, setSearchingRecipients] = useState(false);
-  const [selectedCode, setSelectedCode] = useState('collaboration');
-  const [noteText, setNoteText] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const [searchResults, setSearchResults] = useState<UserSearchCandidate[]>([]);
+  const [searchingUsers, setSearchingUsers] = useState(false);
+  const [selectedMeritCode, setSelectedMeritCode] = useState('collaboration');
+  const [meritMessage, setMeritMessage] = useState('');
+  const [sendingMerit, setSendingMerit] = useState(false);
 
-  // Support deep links like /gifts?to=username&mode=award_merit
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const sp = new URLSearchParams(window.location.search);
-    const toParam = (sp.get('to') || '').trim().replace(/^@/, '');
-    const modeParam = sp.get('mode');
-    if (toParam) {
-      setSelectedRecipients([
-        { username: toParam, firstName: toParam, lastName: '' },
-      ]);
-      setPublisherOpen(true);
-    }
-    if (modeParam === 'send_gift') {
-      setPublisherMode('send_gift');
-      setSelectedCode('coffee');
-    }
-  }, []);
+  // Virtual Gift form state
+  const [giftRecipient, setGiftRecipient] = useState('');
+  const [selectedGiftCode, setSelectedGiftCode] = useState('coffee');
+  const [giftMessage, setGiftMessage] = useState('');
+  const [sendingGift, setSendingGift] = useState(false);
 
   const loadData = useCallback(
-    async (filters = appliedFilters) => {
+    async (cat = filterCategory, start = filterStartDate, end = filterEndDate) => {
       setLoading(true);
       try {
         const qs = new URLSearchParams();
-        if (filters.category && filters.category !== 'all') qs.set('category', filters.category);
-        if (filters.startDate) qs.set('startDate', filters.startDate);
-        if (filters.endDate) qs.set('endDate', filters.endDate);
-        const query = qs.toString();
-        const res = await apiFetch<GiftsPayload>(`/gifts${query ? `?${query}` : ''}`);
+        if (cat && cat !== 'all') qs.set('category', cat);
+        if (start) qs.set('startDate', start);
+        if (end) qs.set('endDate', end);
+        const url = qs.toString() ? `/gifts?${qs.toString()}` : '/gifts';
+        const res = await apiFetch<GiftsPayload>(url);
         setData(res);
       } catch {
         setData(null);
@@ -199,222 +177,358 @@ export default function GiftsAndMeritsPage() {
         setLoading(false);
       }
     },
-    [appliedFilters]
+    [filterCategory, filterStartDate, filterEndDate]
   );
 
   useEffect(() => {
-    void loadData(appliedFilters);
-  }, [appliedFilters, loadData]);
+    void loadData();
+  }, [loadData]);
 
-  // Live recipient search inside Send Merit modal
+  // Pre-open Award Merit modal if navigated with ?award=@username
   useEffect(() => {
-    const clean = recipientQuery.trim().replace(/^@/, '');
-    if (!publisherOpen || clean.length < 2) {
-      setRecipientResults([]);
+    if (typeof window === 'undefined') return;
+    const sp = new URLSearchParams(window.location.search);
+    const awardTarget = (sp.get('award') || '').replace(/^@/, '').trim().toLowerCase();
+    if (awardTarget) {
+      setSelectedRecipients([awardTarget]);
+      setMeritModalOpen(true);
+    }
+  }, []);
+
+  // Debounced user search inside Send Merit modal
+  useEffect(() => {
+    const q = recipientQuery.replace(/^@/, '').trim();
+    if (!meritModalOpen || q.length < 1) {
+      setSearchResults([]);
       return;
     }
     const timer = setTimeout(async () => {
-      setSearchingRecipients(true);
+      setSearchingUsers(true);
       try {
-        const res = await apiFetch<{ users?: UserStub[] }>(
-          `/search?type=users&q=${encodeURIComponent(clean)}&limit=6`
+        const res = await apiFetch<{ users?: UserSearchCandidate[] }>(
+          `/search?type=users&q=${encodeURIComponent(q)}&limit=6`
         );
-        const already = new Set(selectedRecipients.map((r) => r.username.toLowerCase()));
-        const list = (res?.users || []).filter(
-          (u) => u.username !== user?.username && !already.has(u.username.toLowerCase())
+        const list = Array.isArray(res?.users) ? res.users : [];
+        setSearchResults(
+          list.filter(
+            (u) =>
+              u.username !== user?.username &&
+              !selectedRecipients.includes(u.username.toLowerCase())
+          )
         );
-        setRecipientResults(list);
       } catch {
-        setRecipientResults([]);
+        setSearchResults([]);
       } finally {
-        setSearchingRecipients(false);
+        setSearchingUsers(false);
       }
-    }, 200);
+    }, 180);
     return () => clearTimeout(timer);
-  }, [recipientQuery, publisherOpen, selectedRecipients, user?.username]);
+  }, [recipientQuery, meritModalOpen, selectedRecipients, user?.username]);
 
-  function handleApplyFilter(e: React.FormEvent) {
-    e.preventDefault();
-    setAppliedFilters({ category: categoryFilter, startDate, endDate });
+  function addRecipient(uname: string) {
+    const clean = uname.replace(/^@/, '').trim().toLowerCase();
+    if (!clean) return;
+    setSelectedRecipients((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+    setRecipientQuery('');
+    setSearchResults([]);
   }
 
-  function handleResetFilter() {
-    setCategoryFilter('all');
-    setStartDate('');
-    setEndDate('');
-    setAppliedFilters({ category: 'all', startDate: '', endDate: '' });
+  function removeRecipient(uname: string) {
+    setSelectedRecipients((prev) => prev.filter((u) => u !== uname));
   }
 
-  function openPublisher(mode: 'award_merit' | 'send_gift') {
-    if (!user) {
-      router.push('/auth/login');
-      return;
-    }
-    setPublisherMode(mode);
-    setSelectedCode(
-      mode === 'send_gift'
-        ? data?.gifts?.[0]?.code || 'coffee'
-        : data?.merits?.[0]?.code || 'collaboration'
-    );
-    setPublisherOpen(true);
-  }
-
-  async function handlePublishSubmit(e: React.FormEvent) {
+  async function handleSendMerit(e: React.FormEvent) {
     e.preventDefault();
     if (!user) {
       router.push('/auth/login');
       return;
     }
-    const targets =
-      selectedRecipients.length > 0
-        ? selectedRecipients.map((r) => r.username)
-        : recipientQuery.trim()
-          ? [recipientQuery.trim().replace(/^@/, '')]
-          : [];
-    if (targets.length === 0) {
-      error('Please select at least one person');
+    const finalRecipients = [...selectedRecipients];
+    if (recipientQuery.trim()) {
+      const typed = recipientQuery.replace(/^@/, '').trim().toLowerCase();
+      if (typed && !finalRecipients.includes(typed)) finalRecipients.push(typed);
+    }
+    if (finalRecipients.length === 0) {
+      error('Select at least one person to recognize');
       return;
     }
 
-    setSubmitting(true);
+    setSendingMerit(true);
     try {
       await apiFetch('/gifts', {
         method: 'POST',
         json: {
-          action: publisherMode,
-          recipientUsernames: publisherMode === 'award_merit' ? targets : [targets[0]],
-          recipientUsername: targets[0],
-          code: selectedCode,
-          message: noteText.trim(),
+          action: 'award_merit',
+          recipientUsernames: finalRecipients,
+          code: selectedMeritCode,
+          message: meritMessage.trim(),
         },
       });
       success(
-        publisherMode === 'send_gift'
-          ? `Virtual gift sent to @${targets[0]}!`
-          : `Merit sent to ${targets.map((t) => `@${t}`).join(', ')}!`
+        finalRecipients.length > 1
+          ? `Merits awarded to ${finalRecipients.length} members!`
+          : `Merit awarded to @${finalRecipients[0]}!`
       );
-      setPublisherOpen(false);
+      setMeritModalOpen(false);
       setSelectedRecipients([]);
       setRecipientQuery('');
-      setNoteText('');
-      await loadData(appliedFilters);
+      setMeritMessage('');
+      await loadData();
     } catch (err) {
-      error('Could not send', err instanceof Error ? err.message : undefined);
+      error('Could not send merit', err instanceof Error ? err.message : undefined);
     } finally {
-      setSubmitting(false);
+      setSendingMerit(false);
     }
   }
 
-  const hasActiveFilter =
-    appliedFilters.category !== 'all' ||
-    Boolean(appliedFilters.startDate) ||
-    Boolean(appliedFilters.endDate);
-  const summary = data?.mySummary || null;
-  const rankedUsers = data?.leaderboard || [];
-  const unlockedSystemCodes = new Set((summary?.systemBadges || []).map((b) => b.code));
+  async function handleSendGift(e: React.FormEvent) {
+    e.preventDefault();
+    if (!user) {
+      router.push('/auth/login');
+      return;
+    }
+    if (!giftRecipient.trim()) {
+      error('Enter recipient username');
+      return;
+    }
+    setSendingGift(true);
+    try {
+      await apiFetch('/gifts', {
+        method: 'POST',
+        json: {
+          action: 'send_gift',
+          recipientUsername: giftRecipient.trim(),
+          code: selectedGiftCode,
+          message: giftMessage.trim(),
+        },
+      });
+      success('Virtual gift sent!');
+      setGiftMessage('');
+      setGiftRecipient('');
+      await loadData();
+    } catch (err) {
+      error('Could not send gift', err instanceof Error ? err.message : undefined);
+    } finally {
+      setSendingGift(false);
+    }
+  }
+
+  const meritsList = data?.merits || MERIT_CATEGORY_CATALOG;
+  const balance = data?.meritsBalance || { max: 10, sent: 0, received: 0, remaining: 10 };
+  const balancePercent =
+    balance.max > 0 ? Math.min(100, Math.round((balance.remaining / balance.max) * 100)) : 0;
+  const leaderboard = data?.leaderboard || [];
+  const hasFilters = Boolean(filterCategory !== 'all' || filterStartDate || filterEndDate);
+  const viewerBadgesSet = new Set<SystemBadgeKey>(data?.viewerBadges || []);
 
   return (
-    <AppShell hideRightRail hideMobileHeader>
-      <div className="mx-auto w-full max-w-5xl pb-12">
-        {/* Sticky Mobile/Desktop Subheader */}
+    <AppShell hideMobileHeader>
+      <div className="pb-10">
+        {/* Sticky Top Header */}
         <div className="sticky top-0 z-20 pt-safe px-safe bg-bg-pr/95 backdrop-blur-md border-b border-bord-pr">
           <div className="px-4 py-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <BackButton fallbackHref="/" label="Back" />
-              <h1 className="text-title-3 font-bold text-lab-pr truncate">Merits &amp; Badges</h1>
+              <div className="flex items-center gap-2.5 min-w-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/assets/merits/merits.svg"
+                  alt=""
+                  className="size-7 shrink-0 object-contain"
+                />
+                <div className="min-w-0">
+                  <h1 className="text-title-3 font-bold text-lab-pr truncate">Merits &amp; Badges</h1>
+                  <p className="text-cap-s text-lab-sc truncate">
+                    Celebrate the people who inspire our community
+                  </p>
+                </div>
+              </div>
             </div>
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => openPublisher('award_merit')}
-              className="border-0 bg-gradient-to-r from-orange-500 to-amber-500 text-white hover:from-orange-600 hover:to-amber-500 shadow-sm shadow-orange-500/20"
-            >
-              <Star className="h-4 w-4" />
-              <span>Send Merit</span>
-            </Button>
+
+            {user && (
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => setMeritModalOpen(true)}
+                disabled={balance.remaining <= 0}
+                className="shrink-0"
+              >
+                <Star className="size-3.5" />
+                <span>Send Merit</span>
+              </Button>
+            )}
           </div>
+
+          <Tabs
+            value={tab}
+            onChange={(k) => setTab(k as 'merits' | 'badges' | 'gifts')}
+            tabs={[
+              { key: 'merits', label: 'Merits' },
+              { key: 'badges', label: 'Badges' },
+              { key: 'gifts', label: 'Gifts & Activity' },
+            ]}
+          />
         </div>
 
-        <div className="px-4 pt-5 space-y-6">
-          {/* Social-Node Nova Page Heading Banner (__page_header.tpl) */}
-          <div className="relative overflow-hidden rounded-3xl border border-bord-pr bg-gradient-to-br from-orange-500/12 via-bg-pr to-amber-400/10 px-5 py-5 sm:px-7 sm:py-6 flex items-center justify-between gap-4">
-            <div className="min-w-0 space-y-1">
-              <h2 className="text-title-2 sm:text-title-1 font-bold text-lab-pr tracking-tight">
-                Merits
-              </h2>
-              <p className="text-par-s sm:text-par-m text-lab-sc max-w-lg">
-                Celebrate the people who inspire our community
-              </p>
-            </div>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/assets/merits/merits_header.svg"
-              alt="Merits"
-              className="h-16 w-16 sm:h-20 sm:w-20 shrink-0 object-contain"
-            />
-          </div>
+        <div className="p-4 space-y-5">
+          {tab === 'merits' && (
+            <>
+              {/* Social-Node Merits Balance Card (__merits_balance.ejs) styled with Grovia tokens */}
+              <div className="relative overflow-hidden rounded-3xl border border-bord-pr bg-gradient-to-br from-orange-500/12 via-bg-pr to-amber-400/12 p-4 sm:p-5">
+                <div className="relative flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/assets/merits/module_merits.svg"
+                      alt="Merits"
+                      className="size-12 shrink-0 object-contain"
+                    />
+                    <div className="min-w-0">
+                      <h2 className="text-par-l font-bold text-lab-pr">Merits Balance</h2>
+                      <p className="text-cap-l text-lab-sc">
+                        Reward people who inspire you each monthly cycle
+                      </p>
+                    </div>
+                  </div>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/assets/merits/merits_trophy.svg"
+                    alt=""
+                    className="hidden sm:block size-12 shrink-0 object-contain opacity-90"
+                  />
+                </div>
 
-          {/* Exact Social-Node 2-Column Layout (merits.ejs) */}
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-            {/* LEFT COLUMN: Filters + 3-Place Podium + Ranking List + Activity/Badges */}
-            <div className="flex min-w-0 flex-col gap-6">
-              {/* Filter Bar Card (merits.ejs:16-43) */}
-              <form
-                onSubmit={handleApplyFilter}
-                className="rounded-3xl border border-bord-pr bg-bg-pr p-4 sm:p-5"
-              >
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
-                  <div className="flex items-center gap-2 h-10 rounded-xl border border-bord-pr bg-input-pr px-3 min-w-0">
-                    <LayoutGrid className="size-4 shrink-0 text-lab-tr" />
-                    <select
-                      value={categoryFilter}
-                      onChange={(e) => setCategoryFilter(e.target.value)}
-                      aria-label="Category"
-                      className="w-full min-w-0 bg-transparent text-par-s text-lab-pr outline-hidden cursor-pointer"
-                    >
-                      <option value="all">All Categories</option>
-                      {(data?.merits || []).map((m) => (
-                        <option key={m.code} value={m.code}>
-                          {m.name}
-                        </option>
-                      ))}
-                    </select>
+                <div className="mt-4 rounded-2xl border border-bord-tr bg-bg-pr/85 p-4 backdrop-blur-xs">
+                  <div className="flex items-end justify-between gap-3">
+                    <div>
+                      <span className="block text-cap-s text-lab-sc">Merits left this cycle</span>
+                      <span className="mt-0.5 block text-title-2 font-bold text-lab-pr tabular-nums leading-none">
+                        {balance.remaining}
+                        <span className="text-par-s font-medium text-lab-tr"> / {balance.max}</span>
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3 text-cap-l">
+                      <span className="inline-flex items-center gap-1 text-lab-sc">
+                        <ArrowUpRight className="size-3.5 text-orange-500" />
+                        Sent <strong className="text-lab-pr tabular-nums">{balance.sent}</strong>
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-lab-sc border-l border-bord-pr pl-3">
+                        <ArrowDownLeft className="size-3.5 text-emerald-500" />
+                        Received{' '}
+                        <strong className="text-lab-pr tabular-nums">{balance.received}</strong>
+                      </span>
+                    </div>
                   </div>
 
-                  <label className="flex items-center gap-2 h-10 rounded-xl border border-bord-pr bg-input-pr px-3 min-w-0">
-                    <span className="shrink-0 text-cap-l text-lab-tr">From</span>
+                  <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-orange-500/15">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-orange-500 to-amber-400 transition-all duration-300"
+                      style={{ width: `${balancePercent}%` }}
+                    />
+                  </div>
+
+                  <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-bord-tr/60 text-cap-s text-lab-sc">
+                    <span className="inline-flex items-center gap-1.5">
+                      <CalendarClock className="size-3.5 text-lab-tr" />
+                      Cycle: <strong className="text-lab-pr">{formatCycleDate(data?.cycle?.startDate)}</strong> –{' '}
+                      <strong className="text-lab-pr">{formatCycleDate(data?.cycle?.endDate)}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!user) {
+                          router.push('/auth/login');
+                          return;
+                        }
+                        setMeritModalOpen(true);
+                      }}
+                      disabled={Boolean(user && balance.remaining <= 0)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-500 text-white font-semibold px-3.5 py-1.5 text-cap-l shadow-xs transition-all cursor-pointer disabled:opacity-50"
+                    >
+                      <Star className="size-3.5 fill-current" />
+                      <span>Send Merit</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Official Social-Node Merit Categories Strip (Collaboration, Integrity, Quality, Respect) */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {meritsList.map((m) => {
+                  const selected = filterCategory === m.code;
+                  return (
+                    <button
+                      key={m.code}
+                      type="button"
+                      onClick={() => {
+                        const next = selected ? 'all' : m.code;
+                        setFilterCategory(next);
+                        void loadData(next, filterStartDate, filterEndDate);
+                      }}
+                      className={cn(
+                        'flex flex-col items-center text-center rounded-2xl border p-3 transition-all cursor-pointer',
+                        selected
+                          ? 'border-brand-900 bg-brand-900/6 ring-1 ring-brand-900/25'
+                          : 'border-bord-pr bg-bg-pr hover:bg-fill-qt/50'
+                      )}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={m.iconSrc}
+                        alt={m.name}
+                        className="size-11 object-contain mb-1.5"
+                      />
+                      <span className="text-par-s font-bold text-lab-pr">{m.name}</span>
+                      <span className="text-cap-s text-lab-sc">+{m.points} pts</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Filter Bar matching Social-Node merits.ejs */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void loadData(filterCategory, filterStartDate, filterEndDate);
+                }}
+                className="rounded-2xl border border-bord-pr bg-bg-pr p-3.5"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2.5 items-end">
+                  <div>
+                    <label className="block text-cap-s text-lab-sc mb-1">From</label>
                     <input
                       type="date"
-                      value={startDate}
-                      onChange={(e) => setStartDate(e.target.value)}
-                      className="w-full min-w-0 bg-transparent text-par-s text-lab-pr outline-hidden"
+                      value={filterStartDate}
+                      onChange={(e) => setFilterStartDate(e.target.value)}
+                      className="w-full h-9 rounded-xl border border-bord-pr bg-input-pr px-3 text-cap-l text-lab-pr outline-hidden focus:border-brand-900"
                     />
-                  </label>
-
-                  <label className="flex items-center gap-2 h-10 rounded-xl border border-bord-pr bg-input-pr px-3 min-w-0">
-                    <span className="shrink-0 text-cap-l text-lab-tr">To</span>
+                  </div>
+                  <div>
+                    <label className="block text-cap-s text-lab-sc mb-1">To</label>
                     <input
                       type="date"
-                      value={endDate}
-                      onChange={(e) => setEndDate(e.target.value)}
-                      className="w-full min-w-0 bg-transparent text-par-s text-lab-pr outline-hidden"
+                      value={filterEndDate}
+                      onChange={(e) => setFilterEndDate(e.target.value)}
+                      className="w-full h-9 rounded-xl border border-bord-pr bg-input-pr px-3 text-cap-l text-lab-pr outline-hidden focus:border-brand-900"
                     />
-                  </label>
-
-                  <div className="flex gap-2">
-                    <Button type="submit" size="md" variant="primary" className="grow rounded-xl h-10">
-                      <Filter className="size-4" />
-                      <span>Filter</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button type="submit" size="sm" variant="primary" className="flex-1 sm:flex-none h-9">
+                      <Filter className="size-3.5" /> Filter
                     </Button>
-                    {hasActiveFilter && (
+                    {hasFilters && (
                       <Button
                         type="button"
                         size="icon"
                         variant="secondary"
-                        onClick={handleResetFilter}
+                        className="h-9 w-9"
                         aria-label="Reset filters"
-                        title="Reset"
-                        className="size-10 rounded-xl shrink-0"
+                        onClick={() => {
+                          setFilterCategory('all');
+                          setFilterStartDate('');
+                          setFilterEndDate('');
+                          void loadData('all', '', '');
+                        }}
                       >
                         <X className="size-4" />
                       </Button>
@@ -423,137 +537,155 @@ export default function GiftsAndMeritsPage() {
                 </div>
               </form>
 
+              {/* Top-3 Podium & Leaderboard matching Social-Node merits.ejs */}
               {loading ? (
-                <div className="space-y-4 animate-pulse">
-                  <div className="grid grid-cols-3 items-end gap-3">
+                <div className="space-y-3 animate-pulse">
+                  <div className="grid grid-cols-3 gap-3 items-end">
                     <div className="h-44 rounded-3xl bg-fill-qt" />
                     <div className="h-52 rounded-3xl bg-fill-qt" />
                     <div className="h-44 rounded-3xl bg-fill-qt" />
                   </div>
-                  <div className="h-40 rounded-3xl bg-fill-qt" />
+                  <div className="h-28 rounded-3xl bg-fill-qt" />
                 </div>
-              ) : rankedUsers.length > 0 ? (
+              ) : leaderboard.length === 0 ? (
+                <div className="rounded-3xl border border-bord-pr bg-bg-pr p-6">
+                  <EmptyState
+                    icon={Trophy}
+                    title="No merits yet"
+                    description="Be the first to recognize someone who inspires our community."
+                    action={
+                      user ? (
+                        <Button size="sm" variant="primary" onClick={() => setMeritModalOpen(true)}>
+                          <Star className="size-3.5" /> Send First Merit
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                </div>
+              ) : (
                 <>
-                  {/* Exact Social-Node 3-Place Podium ([2, 1, 3] order, merits.ejs:47-88) */}
-                  <div className="grid grid-cols-3 items-end gap-2 sm:gap-4">
+                  {/* Podium: #2 | #1 | #3 */}
+                  <div className="grid grid-cols-3 items-end gap-2 sm:gap-3.5">
                     {[2, 1, 3].map((place) => {
-                      const ranked = rankedUsers[place - 1];
-                      if (!ranked) return <span key={place} />;
-
-                      const podiumTone =
+                      const entry = leaderboard[place - 1];
+                      if (!entry) return <div key={place} />;
+                      const tone =
                         place === 1
-                          ? 'from-amber-300/45 via-amber-100/30 to-bg-pr dark:via-amber-300/10'
+                          ? 'from-amber-400/25 via-amber-200/10 to-bg-pr border-amber-400/40 pt-8 pb-5'
                           : place === 2
-                            ? 'from-slate-300/50 via-slate-100/30 to-bg-pr dark:via-slate-300/10'
-                            : 'from-orange-300/45 via-orange-100/30 to-bg-pr dark:via-orange-300/10';
-                      const medalTone =
+                            ? 'from-slate-400/20 via-slate-200/10 to-bg-pr border-bord-pr pt-6 pb-4'
+                            : 'from-orange-400/20 via-orange-200/10 to-bg-pr border-bord-pr pt-6 pb-4';
+                      const medal =
                         place === 1
                           ? 'from-amber-300 to-amber-500 text-amber-950'
                           : place === 2
                             ? 'from-slate-200 to-slate-400 text-slate-800'
                             : 'from-orange-300 to-orange-600 text-white';
-                      const ringTone =
+                      const ring =
                         place === 1
                           ? 'ring-amber-400'
                           : place === 2
                             ? 'ring-slate-300'
                             : 'ring-orange-400';
-
-                      const fullName =
-                        `${ranked.user.firstName} ${ranked.user.lastName}`.trim() ||
-                        `@${ranked.user.username}`;
+                      const displayName =
+                        `${entry.user.firstName} ${entry.user.lastName}`.trim() ||
+                        entry.user.username;
 
                       return (
                         <Link
-                          key={ranked.user.id}
-                          href={`/@${ranked.user.username}`}
-                          className={`group relative flex min-w-0 flex-col items-center rounded-3xl border border-bord-pr bg-gradient-to-b ${podiumTone} px-2 text-center transition-shadow hover:shadow-md sm:px-4 ${
-                            place === 1 ? 'pb-6 pt-8 sm:pb-8 sm:pt-10' : 'pb-5 pt-6'
-                          }`}
+                          key={entry.user.id}
+                          href={`/@${entry.user.username}`}
+                          className={cn(
+                            'group relative flex min-w-0 flex-col items-center rounded-3xl border bg-gradient-to-b px-2 sm:px-3 text-center transition-shadow hover:shadow-md',
+                            tone
+                          )}
                         >
                           {place === 1 && (
-                            <Crown className="absolute top-2 size-6 text-amber-500 sm:top-3 sm:size-7" />
+                            <Crown className="absolute top-2.5 size-5 sm:size-6 text-amber-500" />
                           )}
-
-                          <span className="relative mt-2">
+                          <div className="relative mt-2">
                             <Avatar
-                              src={ranked.user.avatar}
-                              alt={ranked.user.username}
-                              size={place === 1 ? 'xl' : 'lg'}
-                              className={`${
-                                place === 1 ? '!size-16 sm:!size-24' : '!size-14 sm:!size-20'
-                              } ring-4 ${ringTone} ring-offset-2 ring-offset-bg-pr`}
+                              src={entry.user.avatar}
+                              alt={entry.user.username}
+                              size={place === 1 ? 'lg' : 'md'}
+                              className={cn(
+                                'ring-3 ring-offset-2 ring-offset-bg-pr',
+                                ring,
+                                place === 1 ? '!size-16 sm:!size-20' : '!size-14 sm:!size-16'
+                              )}
                             />
                             <span
-                              className={`absolute -bottom-2 left-1/2 flex size-7 -translate-x-1/2 items-center justify-center rounded-full bg-gradient-to-br ${medalTone} text-xs font-bold tabular-nums ring-2 ring-bg-pr`}
+                              className={cn(
+                                'absolute -bottom-2 left-1/2 -translate-x-1/2 flex size-6 items-center justify-center rounded-full bg-gradient-to-br text-[11px] font-bold tabular-nums ring-2 ring-bg-pr',
+                                medal
+                              )}
                             >
                               {place}
                             </span>
-                          </span>
-
-                          <span className="mt-4 flex min-w-0 max-w-full items-center justify-center gap-1">
-                            <span
-                              className="truncate text-par-s font-semibold text-lab-pr group-hover:text-brand-900 sm:text-par-m"
-                              title={fullName}
-                            >
-                              {fullName}
+                          </div>
+                          <div className="mt-3.5 flex min-w-0 max-w-full items-center justify-center gap-1">
+                            <span className="truncate text-cap-l sm:text-par-s font-bold text-lab-pr group-hover:text-brand-900">
+                              {displayName}
                             </span>
-                            {ranked.systemBadges.length > 0 && (
-                              <SystemEmblemBadgeList
-                                badges={ranked.systemBadges}
-                                size={15}
-                                max={2}
-                                className="max-sm:hidden"
-                              />
-                            )}
-                          </span>
-
-                          <span className="mt-2 inline-flex items-center gap-1 rounded-xl bg-bg-pr/85 px-2.5 py-1 text-cap-s font-semibold text-lab-pr tabular-nums shadow-xs border border-bord-tr/60">
-                            <Award className="size-3.5 text-brand-900" />
-                            <span>{ranked.awardsCount}</span>
-                            <span className="hidden font-normal text-lab-sc sm:inline">Merits</span>
+                            <UserBadgesRow
+                              badges={entry.user.badges?.slice(0, 2)}
+                              verified={entry.user.verified}
+                              size={15}
+                            />
+                          </div>
+                          <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-bg-pr/90 border border-bord-tr px-2.5 py-0.5 text-cap-s font-semibold text-brand-900 tabular-nums">
+                            <Award className="size-3.5" />
+                            {entry.awardsCount}{' '}
+                            <span className="hidden sm:inline font-normal text-lab-sc">
+                              ({entry.totalPoints} pts)
+                            </span>
                           </span>
                         </Link>
                       );
                     })}
                   </div>
 
-                  {/* Ranking List (#4+, merits.ejs:91-116) */}
-                  {rankedUsers.length > 3 && (
-                    <ol className="flex flex-col gap-1.5 rounded-3xl border border-bord-pr bg-bg-pr p-2 sm:p-3">
-                      {rankedUsers.slice(3).map((ranked, i) => {
-                        const rankNum = i + 4;
-                        const fullName =
-                          `${ranked.user.firstName} ${ranked.user.lastName}`.trim() ||
-                          `@${ranked.user.username}`;
+                  {/* Ranks #4+ */}
+                  {leaderboard.length > 3 && (
+                    <ol className="flex flex-col gap-1.5 rounded-3xl border border-bord-pr bg-bg-pr p-2.5">
+                      {leaderboard.slice(3).map((entry, idx) => {
+                        const rank = idx + 4;
+                        const displayName =
+                          `${entry.user.firstName} ${entry.user.lastName}`.trim() ||
+                          entry.user.username;
                         return (
-                          <li key={ranked.user.id}>
+                          <li key={entry.user.id}>
                             <Link
-                              href={`/@${ranked.user.username}`}
-                              className="group flex items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors hover:bg-fill-qt/60"
+                              href={`/@${entry.user.username}`}
+                              className="group flex items-center gap-3 rounded-2xl px-3 py-2 hover:bg-fill-qt transition-colors"
                             >
-                              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-fill-qt text-par-s font-bold tabular-nums text-lab-sc group-hover:bg-bg-pr">
-                                {rankNum}
+                              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-fill-qt text-par-s font-bold text-lab-sc tabular-nums">
+                                {rank}
                               </span>
                               <Avatar
-                                src={ranked.user.avatar}
-                                alt={ranked.user.username}
+                                src={entry.user.avatar}
+                                alt={entry.user.username}
                                 size="sm"
-                                className="!size-11 shrink-0"
+                                className="!size-10 shrink-0"
                               />
-                              <span className="flex min-w-0 grow items-center gap-1.5">
-                                <span className="truncate font-semibold text-par-n text-lab-pr group-hover:text-brand-900">
-                                  {fullName}
-                                </span>
-                                <SystemEmblemBadgeList
-                                  badges={ranked.systemBadges}
-                                  size={16}
-                                  max={3}
-                                />
-                              </span>
-                              <span className="flex shrink-0 items-center gap-1 rounded-xl bg-brand-900/10 px-2.5 py-1 text-par-s font-semibold text-brand-900 tabular-nums">
-                                <Award className="size-4" />
-                                {ranked.awardsCount}
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="truncate text-par-n font-semibold text-lab-pr group-hover:text-brand-900">
+                                    {displayName}
+                                  </span>
+                                  <UserBadgesRow
+                                    badges={entry.user.badges}
+                                    verified={entry.user.verified}
+                                    size={15}
+                                  />
+                                </div>
+                                <p className="text-cap-s text-lab-sc truncate">
+                                  @{entry.user.username}
+                                </p>
+                              </div>
+                              <span className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-brand-900/10 px-2.5 py-1 text-cap-l font-bold text-brand-900 tabular-nums">
+                                <Award className="size-3.5" />
+                                {entry.awardsCount}
                               </span>
                             </Link>
                           </li>
@@ -562,570 +694,290 @@ export default function GiftsAndMeritsPage() {
                     </ol>
                   )}
                 </>
-              ) : (
-                <div className="rounded-3xl border border-bord-pr bg-bg-pr p-6">
-                  <EmptyState
-                    icon={Trophy}
-                    title="No merits yet"
-                    description="Be the first to appreciate someone who inspires you"
-                    action={
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        onClick={() => openPublisher('award_merit')}
-                      >
-                        <Star className="size-4" /> Send First Merit
-                      </Button>
-                    }
-                  />
-                </div>
               )}
 
-              {/* Community Merits Feed / System & Milestone Badges / Virtual Gifts */}
-              <div className="rounded-3xl border border-bord-pr bg-bg-pr overflow-hidden">
-                <div className="flex items-center gap-1 border-b border-bord-pr px-3 pt-2 overflow-x-auto hidden-scroll">
-                  {[
-                    { key: 'recent', label: 'Recent Merits' },
-                    { key: 'badges', label: 'Badges & Achievements' },
-                    { key: 'gifts', label: 'Virtual Gifts' },
-                  ].map((t) => (
-                    <button
-                      key={t.key}
-                      type="button"
-                      onClick={() => setSectionTab(t.key as 'recent' | 'badges' | 'gifts')}
-                      className={`relative px-3.5 py-2.5 text-par-s font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                        sectionTab === t.key ? 'text-lab-pr' : 'text-lab-sc hover:text-lab-pr'
-                      }`}
-                    >
-                      {t.label}
-                      {sectionTab === t.key && (
-                        <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-brand-900" />
-                      )}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="p-4">
-                  {sectionTab === 'recent' ? (
-                    (data?.recentMerits?.length || 0) === 0 ? (
-                      <p className="py-8 text-center text-par-s text-lab-sc">
-                        No recent merits awarded yet. Click &ldquo;Send Merit&rdquo; to celebrate a community member!
-                      </p>
-                    ) : (
-                      <div className="divide-y divide-bord-tr">
-                        {data?.recentMerits.map((m) => (
-                          <div key={m.id} className="py-3 first:pt-0 last:pb-0 flex items-start gap-3">
-                            {m.imageUrl ? (
-                              /* eslint-disable-next-line @next/next/no-img-element */
-                              <img
-                                src={m.imageUrl}
-                                alt={m.badgeName}
-                                className="size-11 rounded-xl object-contain shrink-0 bg-fill-qt/50 p-1"
-                              />
-                            ) : (
-                              <span className="size-11 rounded-xl bg-fill-qt flex items-center justify-center text-2xl shrink-0">
-                                {m.badgeEmoji}
-                              </span>
-                            )}
-                            <div className="min-w-0 flex-1">
-                              <p className="text-par-s text-lab-pr">
-                                <Link
-                                  href={`/@${m.sender?.username || ''}`}
-                                  className="font-bold hover:underline"
-                                >
-                                  @{m.sender?.username || 'member'}
-                                </Link>{' '}
-                                sent <span className="font-semibold text-orange-600 dark:text-orange-400">{m.badgeName}</span>{' '}
-                                to{' '}
-                                <Link
-                                  href={`/@${m.recipient?.username || ''}`}
-                                  className="font-bold hover:underline"
-                                >
-                                  @{m.recipient?.username || 'member'}
-                                </Link>
-                              </p>
-                              {m.note && (
-                                <p className="text-cap-l text-lab-sc mt-1 rounded-xl bg-fill-qt/50 px-3 py-2">
-                                  &ldquo;{m.note}&rdquo;
-                                </p>
-                              )}
-                              <p className="text-cap-s text-lab-tr mt-1">
-                                {formatRelativeTime(m.createdAt, locale)}
-                              </p>
-                            </div>
-                            <Badge variant="brand" className="shrink-0">
-                              +{m.points} pts
-                            </Badge>
-                          </div>
-                        ))}
-                      </div>
-                    )
-                  ) : sectionTab === 'badges' ? (
-                    <div className="space-y-5">
-                      {/* Official Social-Node System Emblem Badges */}
-                      <div className="space-y-2.5">
-                        <h3 className="text-par-s font-bold uppercase tracking-wider text-lab-sc">
-                          System Emblem Badges
-                        </h3>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          {(data?.allSystemBadges || []).map((sb) => {
-                            const unlocked = unlockedSystemCodes.has(sb.code);
-                            return (
-                              <div
-                                key={sb.code}
-                                className={`rounded-2xl border p-3 flex items-center gap-3 ${
-                                  unlocked
-                                    ? 'border-brand-900/35 bg-brand-900/5'
-                                    : 'border-bord-pr bg-bg-pr opacity-70'
-                                }`}
-                              >
-                                <div className="size-10 rounded-xl bg-fill-qt/60 flex items-center justify-center shrink-0">
-                                  <SystemEmblemBadge
-                                    badge={sb}
-                                    size={24}
-                                    className={unlocked ? '' : 'grayscale opacity-60'}
-                                  />
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <p className="text-par-s font-bold text-lab-pr truncate">
-                                      {sb.label}
-                                    </p>
-                                    {unlocked ? (
-                                      <CheckCircle2 className="size-4 text-green-600 shrink-0" />
-                                    ) : (
-                                      <Lock className="size-3.5 text-lab-tr shrink-0" />
-                                    )}
-                                  </div>
-                                  <p className="text-cap-s text-lab-sc truncate">
-                                    {sb.description}
-                                  </p>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Core Social-Node Merit Category Badges */}
-                      <div className="space-y-2.5">
-                        <h3 className="text-par-s font-bold uppercase tracking-wider text-lab-sc">
-                          Merit Categories
-                        </h3>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                          {(data?.merits || []).slice(0, 4).map((m) => {
-                            const earned = summary?.earnedMerits.find((e) => e.code === m.code);
-                            return (
-                              <div
-                                key={m.code}
-                                className="rounded-2xl border border-bord-pr bg-bg-pr p-3 text-center flex flex-col items-center gap-1.5"
-                              >
-                                {m.imageUrl ? (
-                                  /* eslint-disable-next-line @next/next/no-img-element */
-                                  <img
-                                    src={m.imageUrl}
-                                    alt={m.name}
-                                    className="size-12 object-contain"
-                                  />
-                                ) : (
-                                  <span className="text-3xl">{m.emoji}</span>
-                                )}
-                                <p className="text-par-s font-bold text-lab-pr">{m.name}</p>
-                                <Badge variant={earned ? 'brand' : 'outline'}>
-                                  {earned ? `×${earned.count} earned` : `+${m.points} pts`}
-                                </Badge>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Milestone Achievement Badges */}
-                      {summary && summary.badges.length > 0 && (
-                        <div className="space-y-2.5">
-                          <h3 className="text-par-s font-bold uppercase tracking-wider text-lab-sc">
-                            Milestone Achievements ({summary.unlockedBadgesCount}/{summary.badges.length})
-                          </h3>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            {summary.badges.map((b) => (
-                              <div
-                                key={b.code}
-                                className={`rounded-2xl border p-3 flex items-start gap-3 ${
-                                  b.unlocked
-                                    ? 'border-brand-900/35 bg-brand-900/5'
-                                    : 'border-bord-pr bg-bg-pr opacity-75'
-                                }`}
-                              >
-                                <div
-                                  className={`size-10 rounded-xl flex items-center justify-center text-xl shrink-0 ${
-                                    b.unlocked ? 'bg-bg-pr shadow-xs' : 'bg-fill-qt grayscale'
-                                  }`}
-                                >
-                                  {b.emoji}
-                                </div>
-                                <div className="min-w-0 flex-1 space-y-1">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <p className="text-par-s font-bold text-lab-pr truncate">
-                                      {b.name}
-                                    </p>
-                                    {b.unlocked ? (
-                                      <CheckCircle2 className="size-4 text-green-600 shrink-0" />
-                                    ) : (
-                                      <Lock className="size-3.5 text-lab-tr shrink-0" />
-                                    )}
-                                  </div>
-                                  <p className="text-cap-s text-lab-sc">{b.description}</p>
-                                  <div className="h-1.5 w-full rounded-full bg-fill-qt overflow-hidden">
-                                    <div
-                                      className="h-full rounded-full"
-                                      style={{
-                                        width: `${b.progressPct}%`,
-                                        backgroundColor: b.unlocked ? b.accentColor : 'var(--lab-tr)',
-                                      }}
-                                    />
-                                  </div>
-                                  <p className="text-[11px] text-lab-tr">{b.progressLabel}</p>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-par-s text-lab-sc">
-                          Support creators directly with Wallet Virtual Gifts.
-                        </p>
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          onClick={() => openPublisher('send_gift')}
-                        >
-                          <Gift className="size-4" /> Send Gift
-                        </Button>
-                      </div>
-                      {(data?.recentGifts?.length || 0) === 0 ? (
-                        <p className="py-6 text-center text-par-s text-lab-sc">
-                          No virtual gifts sent yet.
-                        </p>
-                      ) : (
-                        <div className="divide-y divide-bord-tr">
-                          {data?.recentGifts.map((g) => (
-                            <div key={g.id} className="py-3 flex items-start gap-3">
-                              <span className="size-10 rounded-xl bg-fill-qt flex items-center justify-center text-2xl shrink-0">
-                                {g.giftEmoji}
-                              </span>
-                              <div className="min-w-0 flex-1">
-                                <p className="text-par-s text-lab-pr">
-                                  <Link
-                                    href={`/@${g.sender?.username || ''}`}
-                                    className="font-bold hover:underline"
-                                  >
-                                    @{g.sender?.username || 'member'}
-                                  </Link>{' '}
-                                  sent <span className="font-semibold">{g.giftName}</span> to{' '}
-                                  <Link
-                                    href={`/@${g.recipient?.username || ''}`}
-                                    className="font-bold hover:underline"
-                                  >
-                                    @{g.recipient?.username || 'member'}
-                                  </Link>
-                                </p>
-                                {g.message && (
-                                  <p className="text-cap-l text-lab-sc mt-0.5">&ldquo;{g.message}&rdquo;</p>
-                                )}
-                              </div>
-                              <Badge variant="outline" className="shrink-0">
-                                {g.currency} {g.amount.toLocaleString()}
-                              </Badge>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* RIGHT STICKY ASIDE: Exact Social-Node Nova Merits Balance + Current Cycle + Your Badges */}
-            <aside className="flex flex-col gap-5 lg:sticky lg:top-20 lg:self-start">
-              {/* Orange/Amber Merits Balance Card (__merits_balance.ejs) */}
-              <div className="relative overflow-hidden rounded-3xl border border-bord-pr bg-gradient-to-br from-orange-500/15 via-bg-pr to-amber-400/15 p-5">
-                <span
-                  className="pointer-events-none absolute -right-14 -top-14 size-44 rounded-full bg-orange-400/25 blur-3xl"
-                  aria-hidden="true"
-                />
-                <span
-                  className="pointer-events-none absolute -bottom-16 -left-12 size-40 rounded-full bg-amber-300/20 blur-3xl"
-                  aria-hidden="true"
-                />
-
-                <div className="relative flex items-center gap-3">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/assets/merits/merits_module.svg"
-                    alt="Merits"
-                    className="size-12 shrink-0 object-contain"
-                  />
-                  <div className="min-w-0">
-                    <h2 className="text-par-l font-bold text-lab-pr">Merits</h2>
-                    <p className="text-cap-s text-lab-sc">Reward people who inspire you</p>
-                  </div>
-                </div>
-
-                {summary ? (
-                  <>
-                    <div className="relative mt-4 rounded-2xl bg-bg-pr/80 p-4 shadow-xs backdrop-blur-sm border border-bord-tr/60">
-                      <div className="flex items-end justify-between gap-3">
-                        <div className="min-w-0">
-                          <span className="block text-cap-s text-lab-sc">Merits left</span>
-                          <span className="mt-0.5 block text-title-1 font-bold leading-none text-lab-pr tabular-nums">
-                            {summary.balance.remaining}
-                            <span className="text-par-s font-medium text-lab-tr">
-                              {' '}
-                              / {summary.balance.max}
-                            </span>
-                          </span>
-                        </div>
-                        <Award className="size-6 shrink-0 text-orange-500" />
-                      </div>
-
+              {/* Recent Merit Recognitions */}
+              {(data?.recentMerits?.length || 0) > 0 && (
+                <div className="space-y-2.5">
+                  <h2 className="text-par-m font-bold text-lab-pr px-1">Recent Recognitions</h2>
+                  <div className="space-y-2">
+                    {data!.recentMerits.slice(0, 10).map((m) => (
                       <div
-                        className="mt-3 h-2 w-full rounded-full bg-orange-500/15 overflow-hidden"
-                        role="progressbar"
-                        aria-valuenow={summary.balance.percent}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
+                        key={m.id}
+                        className="rounded-2xl border border-bord-pr bg-bg-pr p-3.5 flex items-start gap-3"
                       >
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-orange-500 to-amber-400 transition-all duration-300"
-                          style={{ width: `${summary.balance.percent}%` }}
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={m.iconSrc}
+                          alt={m.badgeName}
+                          className="size-10 shrink-0 object-contain"
                         />
-                      </div>
-
-                      <div className="mt-3 grid grid-cols-2 gap-2 text-cap-s">
-                        <div className="flex items-center gap-1.5 text-lab-sc">
-                          <ArrowUpRight className="size-4 text-orange-500 shrink-0" />
-                          <span>Sent</span>
-                          <span className="ml-auto font-bold text-lab-pr tabular-nums">
-                            {summary.balance.sent}
-                          </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-par-s text-lab-pr leading-snug">
+                            <Link
+                              href={m.sender?.username ? `/@${m.sender.username}` : '#'}
+                              className="font-bold hover:underline"
+                            >
+                              @{m.sender?.username || 'member'}
+                            </Link>{' '}
+                            awarded{' '}
+                            <strong className="text-brand-900">{m.badgeName}</strong> to{' '}
+                            <Link
+                              href={m.recipient?.username ? `/@${m.recipient.username}` : '#'}
+                              className="font-bold hover:underline"
+                            >
+                              @{m.recipient?.username || 'member'}
+                            </Link>
+                          </p>
+                          {m.note && (
+                            <p className="text-cap-l text-lab-sc mt-1 break-words">{m.note}</p>
+                          )}
                         </div>
-                        <div className="flex items-center gap-1.5 border-l border-bord-pr pl-2 text-lab-sc">
-                          <ArrowDownLeft className="size-4 text-green-600 shrink-0" />
-                          <span>Received</span>
-                          <span className="ml-auto font-bold text-lab-pr tabular-nums">
-                            {summary.balance.received}
-                          </span>
-                        </div>
+                        <Badge variant="brand" className="shrink-0">
+                          +{m.points} pts
+                        </Badge>
                       </div>
-                    </div>
-
-                    <Button
-                      type="button"
-                      size="md"
-                      disabled={summary.balance.remaining <= 0}
-                      onClick={() => openPublisher('award_merit')}
-                      className="relative mt-4 w-full rounded-xl border-0 bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/25 hover:from-orange-600 hover:to-amber-500"
-                    >
-                      <Star className="size-4.5" />
-                      <span>Send Merit</span>
-                    </Button>
-                  </>
-                ) : (
-                  <div className="relative mt-4 space-y-3">
-                    <p className="text-par-s text-lab-sc">
-                      Sign in to check your monthly merit balance and award merits to others.
-                    </p>
-                    <Link href="/auth/login" className="block">
-                      <Button size="md" variant="primary" className="w-full rounded-xl">
-                        Sign in
-                      </Button>
-                    </Link>
+                    ))}
                   </div>
+                </div>
+              )}
+            </>
+          )}
+
+          {tab === 'badges' && (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-bord-pr bg-fill-qt/40 p-4 flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-par-l font-bold text-lab-pr">Community Badges</h2>
+                  <p className="text-cap-l text-lab-sc mt-0.5">
+                    Official recognition emblems displayed next to your name across Grovia.
+                  </p>
+                </div>
+                {user && (
+                  <Badge variant="brand" className="shrink-0">
+                    {viewerBadgesSet.size} / {SYSTEM_BADGE_CATALOG.length} unlocked
+                  </Badge>
                 )}
               </div>
 
-              {/* Current Cycle Card (merits.ejs:134-152) */}
-              {data?.cycle && (
-                <div className="rounded-3xl border border-bord-pr bg-bg-pr p-5">
-                  <div className="flex items-center gap-3">
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-fill-qt text-lab-pr">
-                      <CalendarClock className="size-5" />
-                    </span>
-                    <h2 className="text-par-l font-bold text-lab-pr">Current Cycle</h2>
-                  </div>
-                  <dl className="mt-4 flex flex-col gap-2 text-par-s">
-                    <div className="flex items-center justify-between gap-3 rounded-2xl bg-fill-qt/60 px-4 py-3">
-                      <dt className="text-lab-sc">Started</dt>
-                      <dd className="font-semibold text-lab-pr tabular-nums">
-                        {formatLocalizedDate(data.cycle.startDate, locale)}
-                      </dd>
-                    </div>
-                    <div className="flex items-center justify-between gap-3 rounded-2xl bg-fill-qt/60 px-4 py-3">
-                      <dt className="text-lab-sc">Resets</dt>
-                      <dd className="font-semibold text-lab-pr tabular-nums">
-                        {formatLocalizedDate(data.cycle.endDate, locale)}
-                      </dd>
-                    </div>
-                  </dl>
-                </div>
-              )}
-
-              {/* Compact Your System Badges Card */}
-              {summary && (
-                <div className="rounded-3xl border border-bord-pr bg-bg-pr p-5 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-par-l font-bold text-lab-pr">Your Badges</h2>
-                    <Badge variant="brand">Lv.{summary.level.tier} {summary.level.name}</Badge>
-                  </div>
-                  {summary.systemBadges.length > 0 ? (
-                    <div className="flex flex-wrap gap-2">
-                      {summary.systemBadges.map((b) => (
-                        <div
-                          key={b.code}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-bord-pr bg-fill-qt/50 px-2.5 py-1 text-cap-s font-semibold text-lab-pr"
-                        >
-                          <SystemEmblemBadge badge={b} size={16} />
-                          <span>{b.label}</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {SYSTEM_BADGE_CATALOG.map((badgeDef) => {
+                  const unlocked = viewerBadgesSet.has(badgeDef.key);
+                  return (
+                    <div
+                      key={badgeDef.key}
+                      className={cn(
+                        'rounded-2xl border p-4 flex items-start gap-3.5 transition-colors',
+                        unlocked
+                          ? 'border-brand-900/40 bg-brand-900/5'
+                          : 'border-bord-pr bg-bg-pr opacity-85'
+                      )}
+                    >
+                      <div className="size-12 rounded-2xl bg-fill-qt flex items-center justify-center shrink-0">
+                        <SystemBadgeIcon badge={badgeDef.key} size={30} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-par-n font-bold text-lab-pr truncate">
+                            {badgeDef.label}
+                          </h3>
+                          {unlocked && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
+                              <CheckCircle2 className="size-3" /> Earned
+                            </span>
+                          )}
                         </div>
-                      ))}
+                        <p className="text-cap-l text-lab-sc mt-1 leading-snug">
+                          {badgeDef.description}
+                        </p>
+                        {!unlocked && badgeDef.key === 'pro' && (
+                          <Link
+                            href="/pro"
+                            className="inline-block mt-2 text-cap-l font-semibold text-brand-900 hover:underline"
+                          >
+                            Upgrade to Grovia Pro →
+                          </Link>
+                        )}
+                        {!unlocked && badgeDef.key === 'verified' && (
+                          <Link
+                            href="/settings"
+                            className="inline-block mt-2 text-cap-l font-semibold text-brand-900 hover:underline"
+                          >
+                            Request verification →
+                          </Link>
+                        )}
+                      </div>
                     </div>
-                  ) : (
-                    <p className="text-cap-l text-lab-sc">
-                      Earn merits or verify your account to unlock official Grovia badges.
-                    </p>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setSectionTab('badges')}
-                    className="text-cap-l font-semibold text-brand-900 hover:underline cursor-pointer"
-                  >
-                    View all badges &amp; progress →
-                  </button>
-                </div>
-              )}
-            </aside>
-          </div>
-        </div>
-      </div>
-
-      {/* Exact Social-Node Nova Send Merit / Gift Modal (ajax.merits.publisher.ejs) */}
-      <Modal
-        open={publisherOpen}
-        onClose={() => setPublisherOpen(false)}
-        title={publisherMode === 'award_merit' ? 'Send Merit' : 'Send Virtual Gift'}
-        description="Celebrate the people who inspire our community"
-        maxWidthClass="max-w-lg"
-      >
-        <form onSubmit={handlePublishSubmit} className="space-y-4">
-          {/* Switch between Send Merit (free) & Virtual Gift (Wallet) */}
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setPublisherMode('award_merit');
-                setSelectedCode(data?.merits?.[0]?.code || 'collaboration');
-              }}
-              className={`rounded-xl border px-3 py-2 text-par-s font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
-                publisherMode === 'award_merit'
-                  ? 'border-orange-500 bg-orange-500/10 text-orange-600 dark:text-orange-400'
-                  : 'border-bord-pr text-lab-sc hover:bg-fill-qt'
-              }`}
-            >
-              <Award className="size-4" />
-              <span>Send Merit</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPublisherMode('send_gift');
-                setSelectedCode(data?.gifts?.[0]?.code || 'coffee');
-              }}
-              className={`rounded-xl border px-3 py-2 text-par-s font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
-                publisherMode === 'send_gift'
-                  ? 'border-brand-900 bg-brand-900/10 text-brand-900'
-                  : 'border-bord-pr text-lab-sc hover:bg-fill-qt'
-              }`}
-            >
-              <Gift className="size-4" />
-              <span>Virtual Gift</span>
-            </button>
-          </div>
-
-          {/* Orange Balance Strip (ajax.merits.publisher.ejs:4-10) */}
-          {publisherMode === 'award_merit' && summary && (
-            <div className="flex items-center gap-3 rounded-2xl border border-orange-500/20 bg-orange-500/5 p-3">
-              <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-orange-500/15 text-title-2 font-bold tabular-nums text-orange-600 dark:text-orange-400">
-                {summary.balance.remaining}
-              </span>
-              <div className="min-w-0 grow">
-                <p className="text-par-s font-bold text-lab-pr">Merits Balance</p>
-                <p className="text-cap-s text-lab-sc">
-                  {summary.balance.remaining} of {summary.balance.max} merits left this cycle
-                </p>
+                  );
+                })}
               </div>
             </div>
           )}
 
-          {/* People Tag Picker (ajax.merits.publisher.ejs:12-16) */}
+          {tab === 'gifts' && (
+            <div className="space-y-5">
+              <form
+                onSubmit={handleSendGift}
+                className="rounded-2xl border border-bord-pr bg-bg-pr p-4 space-y-4"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="size-10 rounded-xl bg-brand-900/10 text-brand-900 flex items-center justify-center shrink-0">
+                    <Gift className="size-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-par-l font-bold text-lab-pr">Send a Virtual Gift</h2>
+                    <p className="text-cap-l text-lab-sc">
+                      Support creators directly from your Grovia wallet.
+                    </p>
+                  </div>
+                </div>
+
+                <Input
+                  label="Recipient username"
+                  value={giftRecipient}
+                  onChange={(e) => setGiftRecipient(e.target.value)}
+                  placeholder="@username"
+                  required
+                />
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {(data?.gifts || []).map((g) => (
+                    <button
+                      key={g.code}
+                      type="button"
+                      onClick={() => setSelectedGiftCode(g.code)}
+                      className={cn(
+                        'rounded-2xl border p-3 text-left transition-all cursor-pointer',
+                        selectedGiftCode === g.code
+                          ? 'border-brand-900 bg-brand-900/10'
+                          : 'border-bord-pr hover:bg-fill-qt'
+                      )}
+                    >
+                      <span className="text-2xl">{g.emoji}</span>
+                      <p className="text-par-s font-bold text-lab-pr mt-1">{g.name}</p>
+                      <p className="text-cap-s text-lab-sc">
+                        {data?.currency || 'NGN'} {g.amount.toLocaleString()}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+
+                <Input
+                  label="Message (optional)"
+                  value={giftMessage}
+                  onChange={(e) => setGiftMessage(e.target.value)}
+                  placeholder="Add an appreciation note..."
+                  maxLength={250}
+                />
+
+                <Button type="submit" variant="primary" loading={sendingGift} className="w-full">
+                  <Send className="h-4 w-4" /> Send Virtual Gift
+                </Button>
+              </form>
+
+              <div className="space-y-2.5">
+                <h2 className="text-par-m font-bold text-lab-pr px-1">Recent Gifts</h2>
+                {(data?.recentGifts?.length || 0) === 0 ? (
+                  <p className="text-cap-l text-lab-sc px-1">No gifts sent yet.</p>
+                ) : (
+                  data!.recentGifts.map((g) => (
+                    <div
+                      key={g.id}
+                      className="rounded-2xl border border-bord-pr bg-bg-pr p-3 flex items-center gap-3"
+                    >
+                      <span className="text-2xl shrink-0">{g.giftEmoji}</span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-par-s text-lab-pr">
+                          <strong>@{g.sender?.username}</strong> gifted{' '}
+                          <strong>{g.giftName}</strong> to{' '}
+                          <strong>@{g.recipient?.username}</strong>
+                        </p>
+                        {g.message && <p className="text-cap-s text-lab-sc mt-0.5">{g.message}</p>}
+                      </div>
+                      <Badge variant="outline" className="shrink-0">
+                        {g.currency} {g.amount.toLocaleString()}
+                      </Badge>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Send Merit Modal matching Social-Node ajax.merits.publisher.ejs */}
+      <Modal
+        open={meritModalOpen}
+        onClose={() => setMeritModalOpen(false)}
+        title="Send Merit"
+        description="Celebrate the people who inspire our community"
+        maxWidthClass="max-w-lg"
+      >
+        <form onSubmit={handleSendMerit} className="space-y-4">
+          <div className="flex items-center gap-3 rounded-2xl border border-orange-500/20 bg-orange-500/8 p-3.5">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-orange-500/15 text-title-3 font-bold tabular-nums text-orange-600 dark:text-orange-400">
+              {balance.remaining}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-par-s font-bold text-lab-pr">Merits Balance</p>
+              <p className="text-cap-s text-lab-sc">
+                {balance.remaining} of {balance.max} merits remaining this cycle
+              </p>
+            </div>
+          </div>
+
+          {/* Multi-recipient Tag Search */}
           <div className="space-y-1.5">
-            <label className="block text-cap-l font-semibold text-lab-pr">People</label>
-            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-bord-pr bg-input-pr px-2.5 py-2 focus-within:border-brand-900/60">
-              {selectedRecipients.map((r) => (
+            <label className="block text-par-s font-semibold text-lab-pr">People</label>
+            <div className="rounded-xl border border-bord-pr bg-input-pr px-2.5 py-2 flex flex-wrap items-center gap-1.5 focus-within:border-brand-900">
+              {selectedRecipients.map((uname) => (
                 <span
-                  key={r.username}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-fill-sc px-2.5 py-1 text-cap-l font-semibold text-lab-pr"
+                  key={uname}
+                  className="inline-flex items-center gap-1 rounded-full bg-brand-900/12 text-brand-900 px-2.5 py-0.5 text-cap-l font-semibold"
                 >
-                  <span>@{r.username}</span>
+                  @{uname}
                   <button
                     type="button"
-                    onClick={() =>
-                      setSelectedRecipients((prev) =>
-                        prev.filter((p) => p.username !== r.username)
-                      )
-                    }
-                    className="text-lab-tr hover:text-lab-pr cursor-pointer"
-                    aria-label={`Remove ${r.username}`}
+                    onClick={() => removeRecipient(uname)}
+                    aria-label={`Remove @${uname}`}
+                    className="hover:opacity-75 cursor-pointer"
                   >
-                    <X className="size-3.5" />
+                    <X className="size-3" />
                   </button>
                 </span>
               ))}
-              <input
-                type="text"
-                value={recipientQuery}
-                onChange={(e) => setRecipientQuery(e.target.value)}
-                placeholder={
-                  selectedRecipients.length === 0 ? 'Search people by name or @username...' : 'Add another...'
-                }
-                className="flex-1 min-w-[140px] bg-transparent text-par-s text-lab-pr placeholder:text-lab-tr outline-hidden"
-              />
+              <div className="relative flex-1 min-w-[140px] flex items-center gap-1.5">
+                <Search className="size-3.5 text-lab-tr shrink-0" />
+                <input
+                  type="text"
+                  value={recipientQuery}
+                  onChange={(e) => setRecipientQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && recipientQuery.trim()) {
+                      e.preventDefault();
+                      addRecipient(recipientQuery);
+                    }
+                  }}
+                  placeholder="Search @username..."
+                  className="w-full bg-transparent text-par-s text-lab-pr placeholder:text-lab-tr outline-hidden"
+                />
+              </div>
             </div>
-            <p className="text-cap-s text-lab-sc">
-              Select the users to whom you want to send the{' '}
-              {publisherMode === 'award_merit' ? 'merit' : 'gift'}
-            </p>
 
-            {recipientResults.length > 0 && (
-              <div className="rounded-xl border border-bord-pr bg-bg-pr shadow-lg overflow-hidden divide-y divide-bord-tr max-h-44 overflow-y-auto">
-                {recipientResults.map((u) => (
+            {searchingUsers && (
+              <p className="text-cap-s text-lab-sc">Searching members...</p>
+            )}
+            {searchResults.length > 0 && (
+              <div className="rounded-xl border border-bord-pr bg-bg-pr divide-y divide-bord-tr max-h-40 overflow-y-auto shadow-md">
+                {searchResults.map((u) => (
                   <button
-                    key={u.username}
+                    key={u.id}
                     type="button"
-                    onClick={() => {
-                      setSelectedRecipients((prev) =>
-                        publisherMode === 'send_gift' ? [u] : [...prev.slice(0, 4), u]
-                      );
-                      setRecipientQuery('');
-                      setRecipientResults([]);
-                    }}
-                    className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-fill-qt/60 text-left cursor-pointer"
+                    onClick={() => addRecipient(u.username)}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-left hover:bg-fill-qt cursor-pointer"
                   >
-                    <Avatar src={u.avatar} alt={u.username} size="xs" className="!size-8" />
+                    <Avatar src={u.avatar} alt={u.username} size="xs" className="!size-7" />
                     <div className="min-w-0 flex-1">
                       <p className="text-par-s font-semibold text-lab-pr truncate">
                         {u.firstName} {u.lastName}
@@ -1136,104 +988,55 @@ export default function GiftsAndMeritsPage() {
                 ))}
               </div>
             )}
-            {searchingRecipients && (
-              <p className="text-cap-s text-lab-tr flex items-center gap-1">
-                <Search className="size-3" /> Searching...
-              </p>
-            )}
           </div>
 
-          {/* Category Visual Picker with Official Social-Node PNG Artwork */}
+          {/* Merit Category Selector with Social-Node PNG Icons */}
           <div className="space-y-1.5">
-            <label className="block text-cap-l font-semibold text-lab-pr">
-              {publisherMode === 'award_merit' ? 'Category' : 'Select Gift'}
-            </label>
-            <div className="grid grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-0.5">
-              {publisherMode === 'award_merit'
-                ? (data?.merits || []).map((m) => (
-                    <button
-                      key={m.code}
-                      type="button"
-                      onClick={() => setSelectedCode(m.code)}
-                      className={`rounded-2xl border p-2.5 text-left flex items-center gap-2.5 cursor-pointer transition-colors ${
-                        selectedCode === m.code
-                          ? 'border-orange-500 bg-orange-500/8 ring-1 ring-orange-500/20'
-                          : 'border-bord-pr bg-bg-pr hover:bg-fill-qt/40'
-                      }`}
-                    >
-                      {m.imageUrl ? (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img
-                          src={m.imageUrl}
-                          alt={m.name}
-                          className="size-9 shrink-0 object-contain"
-                        />
-                      ) : (
-                        <span className="text-2xl shrink-0">{m.emoji}</span>
-                      )}
-                      <div className="min-w-0">
-                        <p className="text-par-s font-bold text-lab-pr truncate">{m.name}</p>
-                        <p className="text-[11px] font-semibold text-orange-600 dark:text-orange-400">
-                          +{m.points} pts
-                        </p>
-                      </div>
-                    </button>
-                  ))
-                : (data?.gifts || []).map((g) => (
-                    <button
-                      key={g.code}
-                      type="button"
-                      onClick={() => setSelectedCode(g.code)}
-                      className={`rounded-2xl border p-2.5 text-left flex items-center gap-2.5 cursor-pointer transition-colors ${
-                        selectedCode === g.code
-                          ? 'border-brand-900 bg-brand-900/8 ring-1 ring-brand-900/20'
-                          : 'border-bord-pr bg-bg-pr hover:bg-fill-qt/40'
-                      }`}
-                    >
-                      <span className="text-2xl shrink-0">{g.emoji}</span>
-                      <div className="min-w-0">
-                        <p className="text-par-s font-bold text-lab-pr truncate">{g.name}</p>
-                        <p className="text-[11px] font-semibold text-brand-900">
-                          {data?.currency} {g.amount.toLocaleString()}
-                        </p>
-                      </div>
-                    </button>
-                  ))}
+            <label className="block text-par-s font-semibold text-lab-pr">Category</label>
+            <div className="grid grid-cols-2 gap-2">
+              {meritsList.map((m) => (
+                <button
+                  key={m.code}
+                  type="button"
+                  onClick={() => setSelectedMeritCode(m.code)}
+                  className={cn(
+                    'flex items-center gap-2.5 rounded-2xl border p-2.5 text-left transition-all cursor-pointer',
+                    selectedMeritCode === m.code
+                      ? 'border-brand-900 bg-brand-900/10 ring-1 ring-brand-900/20'
+                      : 'border-bord-pr hover:bg-fill-qt'
+                  )}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={m.iconSrc} alt={m.name} className="size-9 shrink-0 object-contain" />
+                  <div className="min-w-0">
+                    <p className="text-par-s font-bold text-lab-pr truncate">{m.name}</p>
+                    <p className="text-cap-s text-lab-sc">+{m.points} pts</p>
+                  </div>
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* Message (Optional) */}
-          <div className="space-y-1.5">
-            <label className="block text-cap-l font-semibold text-lab-pr" htmlFor="merit-note">
-              Message <span className="font-normal text-lab-tr ml-1">Optional</span>
-            </label>
-            <textarea
-              id="merit-note"
-              rows={3}
-              value={noteText}
-              onChange={(e) => setNoteText(e.target.value)}
-              placeholder="Write a message..."
-              className="w-full rounded-xl border border-bord-pr bg-input-pr px-3 py-2 text-par-s text-lab-pr placeholder:text-lab-tr outline-hidden focus:border-brand-900/60"
-            />
-          </div>
+          <Textarea
+            label="Message (optional)"
+            value={meritMessage}
+            onChange={(e) => setMeritMessage(e.target.value)}
+            placeholder="Write a short appreciation note..."
+            rows={3}
+            maxLength={300}
+          />
 
-          <div className="flex items-center justify-end gap-2 border-t border-bord-pr pt-4">
-            <Button type="button" variant="ghost" onClick={() => setPublisherOpen(false)}>
+          <div className="flex justify-end gap-2 pt-2 border-t border-bord-tr">
+            <Button type="button" variant="ghost" onClick={() => setMeritModalOpen(false)}>
               Cancel
             </Button>
             <Button
               type="submit"
               variant="primary"
-              loading={submitting}
-              disabled={publisherMode === 'award_merit' && summary?.balance.remaining === 0}
-              className={
-                publisherMode === 'award_merit'
-                  ? 'border-0 bg-gradient-to-r from-orange-500 to-amber-500 text-white hover:from-orange-600 hover:to-amber-500'
-                  : ''
-              }
+              loading={sendingMerit}
+              disabled={balance.remaining <= 0}
             >
-              <Send className="size-4" />
-              <span>{publisherMode === 'award_merit' ? 'Send Merit' : 'Send Gift'}</span>
+              <Star className="size-4" /> Send Merit
             </Button>
           </div>
         </form>
