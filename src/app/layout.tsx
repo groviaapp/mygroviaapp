@@ -3,6 +3,7 @@ import './globals.css';
 import { ToastProvider } from '@/components/providers/ToastProvider';
 import { AppProvider } from '@/components/providers/AppContext';
 import { NavigationProgressBar } from '@/components/layout/NavigationProgressBar';
+import { ReelsOverlayHost } from '@/components/reels/ReelsOverlayHost';
 import { publicEnv } from '@/lib/env';
 
 export const metadata: Metadata = {
@@ -68,7 +69,10 @@ export default function RootLayout({
       <body className="min-h-screen bg-bg-pr text-lab-pr antialiased font-sans overflow-x-clip">
         <NavigationProgressBar />
         <ToastProvider>
-          <AppProvider>{children}</AppProvider>
+          <AppProvider>
+            {children}
+            <ReelsOverlayHost />
+          </AppProvider>
         </ToastProvider>
       </body>
     </html>

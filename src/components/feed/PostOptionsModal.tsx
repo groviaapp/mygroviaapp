@@ -2,6 +2,7 @@
 
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { useBottomSheetDrag } from '@/components/mobile/useBottomSheetDrag';
 import {
   AlertTriangle,
   AlignLeft,
@@ -111,6 +112,13 @@ export function PostOptionsModal({
   onToggleAiGenerated,
   onAiAssist,
 }: PostOptionsModalProps) {
+  const { sheetRef, scrollRef, sheetStyle, backdropStyle, handleProps, bodyProps } =
+    useBottomSheetDrag({
+      open,
+      onClose,
+      maxViewportWidth: 640, // Bottom sheet on mobile (< sm), centered modal on desktop
+    });
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -218,41 +226,57 @@ export function PostOptionsModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[130] flex items-end sm:items-center justify-center sm:p-4 bg-black/55 backdrop-blur-xs animate-in fade-in duration-150"
+      className="fixed inset-0 z-[130] flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in duration-150 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label="Add to your publication"
     >
-      <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
+      <div
+        className="fixed inset-0 bg-black/55 backdrop-blur-xs"
+        style={backdropStyle}
+        onClick={onClose}
+        aria-hidden="true"
+      />
 
-      <div className="relative z-10 w-full sm:max-w-[460px] max-h-[88dvh] flex flex-col overflow-hidden rounded-t-3xl sm:rounded-2xl border-t sm:border border-bord-pr bg-bg-pr shadow-2xl animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200">
-        {/* Mobile bottom-sheet drag indicator */}
-        <div className="flex justify-center pt-2.5 pb-0.5 sm:hidden shrink-0">
-          <span className="h-1 w-10 rounded-full bg-bord-pr" aria-hidden="true" />
-        </div>
-
-        {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-bord-tr shrink-0">
-          <div className="min-w-0 flex items-center gap-2">
-            <h2 className="text-par-l font-bold text-lab-pr truncate">Add to your post</h2>
-            {activeCount > 0 && (
-              <span className="inline-flex items-center rounded-full bg-brand-900/12 px-2 py-0.5 text-[11px] font-semibold text-brand-900 shrink-0">
-                {activeCount} active
-              </span>
-            )}
+      <div
+        ref={sheetRef}
+        style={sheetStyle}
+        className="relative z-10 w-full sm:max-w-[460px] max-h-[88dvh] flex flex-col overflow-hidden rounded-t-3xl sm:rounded-2xl border-t sm:border border-bord-pr bg-bg-pr shadow-2xl animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200"
+      >
+        {/* Mobile bottom-sheet drag zone (indicator + header bar) */}
+        <div {...handleProps} className="shrink-0 touch-none sm:touch-auto select-none">
+          <div className="flex justify-center pt-2.5 pb-0.5 sm:hidden cursor-grab active:cursor-grabbing">
+            <span className="h-1 w-10 rounded-full bg-bord-pr" aria-hidden="true" />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close post options"
-            className="size-8 rounded-full bg-fill-qt hover:bg-fill-tr text-lab-sc hover:text-lab-pr flex items-center justify-center transition-colors cursor-pointer shrink-0"
-          >
-            <X className="size-4.5" />
-          </button>
+
+          {/* Header */}
+          <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-bord-tr">
+            <div className="min-w-0 flex items-center gap-2">
+              <h2 className="text-par-l font-bold text-lab-pr truncate">Add to your post</h2>
+              {activeCount > 0 && (
+                <span className="inline-flex items-center rounded-full bg-brand-900/12 px-2 py-0.5 text-[11px] font-semibold text-brand-900 shrink-0">
+                  {activeCount} active
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              data-no-sheet-drag
+              onClick={onClose}
+              aria-label="Close post options"
+              className="size-8 rounded-full bg-fill-qt hover:bg-fill-tr text-lab-sc hover:text-lab-pr flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            >
+              <X className="size-4.5" />
+            </button>
+          </div>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-5">
+        <div
+          ref={scrollRef}
+          {...bodyProps}
+          className="flex-1 overflow-y-auto overscroll-y-contain px-4 sm:px-5 py-4 space-y-5"
+        >
           {/* Quick Action Grid */}
           <div className="space-y-2">
             <p className="px-0.5 text-[11px] font-semibold uppercase tracking-wider text-lab-tr">

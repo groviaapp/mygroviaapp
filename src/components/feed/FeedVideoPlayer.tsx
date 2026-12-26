@@ -4,13 +4,20 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { Loader2, Maximize2, Pause, Play, VideoOff, Volume2, VolumeX } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+export interface FeedVideoExpandPayload {
+  currentTime: number;
+  muted: boolean;
+  videoEl: HTMLVideoElement | null;
+  restoreVideo?: (el: HTMLVideoElement) => void;
+}
+
 interface FeedVideoPlayerProps {
   src: string;
   poster?: string | null;
   className?: string;
   videoClassName?: string;
   compact?: boolean;
-  onExpand?: (state: { currentTime: number; muted: boolean }) => void;
+  onExpand?: (state: FeedVideoExpandPayload) => void;
   children?: React.ReactNode;
 }
 
@@ -64,7 +71,10 @@ export function FeedVideoPlayer({
 }: FeedVideoPlayerProps) {
   const playerId = useId();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const videoHostRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const isAdoptedOutRef = useRef<boolean>(false);
+  const inViewRef = useRef<boolean>(false);
 
   const [nearViewport, setNearViewport] = useState(false);
   const [inView, setInView] = useState(false);
@@ -85,7 +95,7 @@ export function FeedVideoPlayer({
   useEffect(() => {
     const onMute = (m: boolean) => {
       setMuted(m);
-      if (videoRef.current) videoRef.current.muted = m;
+      if (videoRef.current && !isAdoptedOutRef.current) videoRef.current.muted = m;
     };
     muteListeners.add(onMute);
     return () => {
@@ -96,6 +106,7 @@ export function FeedVideoPlayer({
   // Pause immediately if another video claims focus
   useEffect(() => {
     const onActiveChange = (activeId: string | null) => {
+      if (isAdoptedOutRef.current) return;
       if (activeId !== playerId && videoRef.current && !videoRef.current.paused) {
         videoRef.current.pause();
       }
@@ -129,6 +140,7 @@ export function FeedVideoPlayer({
       (entries) => {
         const entry = entries[0];
         const visible = Boolean(entry?.isIntersecting && entry.intersectionRatio >= 0.6);
+        inViewRef.current = visible;
         setInView(visible);
         if (!visible) {
           releaseActivePlayer(playerId);
@@ -146,10 +158,10 @@ export function FeedVideoPlayer({
     };
   }, [playerId]);
 
-  // Autoplay when centered in viewport (unless user manually paused or Save-Data is active)
+  // Autoplay when centered in viewport (unless user manually paused, Save-Data, or adopted into Reels)
   useEffect(() => {
     const vid = videoRef.current;
-    if (!vid || failed) return;
+    if (!vid || failed || isAdoptedOutRef.current) return;
 
     if (inView && !userPaused && !isSaveData) {
       claimActivePlayer(playerId);
@@ -212,9 +224,57 @@ export function FeedVideoPlayer({
     e.stopPropagation();
     const vid = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
     if (onExpand) {
-      const currentPos = vid?.currentTime || 0;
-      if (vid && !vid.paused) vid.pause();
-      onExpand({ currentTime: currentPos, muted });
+      let targetMuted = muted;
+      if (typeof window !== 'undefined') {
+        try {
+          const saved = window.sessionStorage.getItem('reels_muted');
+          if (saved === '1') targetMuted = true;
+          else if (saved === '0' || saved === null) targetMuted = false;
+        } catch {
+          // ignore
+        }
+      }
+
+      if (vid) {
+        setNearViewport(true);
+        if (!vid.getAttribute('src') && src) {
+          vid.src = src;
+        }
+        // Keep playing seamlessly inside the user click gesture so audio unmutes with zero lag
+        isAdoptedOutRef.current = true;
+        vid.muted = targetMuted;
+        if (vid.paused) {
+          vid.play().catch(() => {
+            vid.muted = true;
+            vid.play().catch(() => undefined);
+          });
+        }
+      }
+
+      const restoreVideo = (el: HTMLVideoElement) => {
+        isAdoptedOutRef.current = false;
+        const host = videoHostRef.current;
+        if (host && host.isConnected && el.parentNode !== host) {
+          host.appendChild(el);
+        }
+        el.muted = globalMutedPreference;
+        setMuted(globalMutedPreference);
+        setCurrentTime(el.currentTime || 0);
+        if (inViewRef.current) {
+          if (el.paused) {
+            el.play().catch(() => undefined);
+          }
+        } else if (!el.paused) {
+          el.pause();
+        }
+      };
+
+      onExpand({
+        currentTime: vid?.currentTime || 0,
+        muted: targetMuted,
+        videoEl: vid,
+        restoreVideo,
+      });
       return;
     }
     if (!vid) return;
@@ -257,46 +317,48 @@ export function FeedVideoPlayer({
         </div>
       ) : (
         <>
-          <video
-            ref={videoRef}
-            src={nearViewport ? src : undefined}
-            poster={poster || undefined}
-            playsInline
-            loop
-            muted={muted}
-            preload={inView ? 'auto' : nearViewport ? 'metadata' : 'none'}
-            crossOrigin="anonymous"
-            onLoadedMetadata={(e) => {
-              const d = e.currentTarget.duration;
-              if (Number.isFinite(d) && d > 0) setDuration(d);
-            }}
-            onCanPlay={() => setBuffering(false)}
-            onWaiting={() => {
-              if (inView && !userPaused) setBuffering(true);
-            }}
-            onPlaying={() => {
-              setIsPlaying(true);
-              setBuffering(false);
-            }}
-            onPause={() => {
-              setIsPlaying(false);
-              setBuffering(false);
-            }}
-            onTimeUpdate={(e) => {
-              setCurrentTime(e.currentTarget.currentTime);
-            }}
-            onError={() => {
-              if (nearViewport) {
-                setFailed(true);
+          <div ref={videoHostRef} className="w-full flex items-center justify-center">
+            <video
+              ref={videoRef}
+              src={nearViewport ? src : undefined}
+              poster={poster || undefined}
+              playsInline
+              loop
+              muted={muted}
+              preload={inView ? 'auto' : nearViewport ? 'metadata' : 'none'}
+              crossOrigin="anonymous"
+              onLoadedMetadata={(e) => {
+                const d = e.currentTarget.duration;
+                if (Number.isFinite(d) && d > 0) setDuration(d);
+              }}
+              onCanPlay={() => setBuffering(false)}
+              onWaiting={() => {
+                if (inView && !userPaused && !isAdoptedOutRef.current) setBuffering(true);
+              }}
+              onPlaying={() => {
+                setIsPlaying(true);
                 setBuffering(false);
-              }
-            }}
-            className={cn(
-              'w-full object-contain block mx-auto',
-              compact ? 'max-h-56' : 'max-h-[500px] sm:max-h-[540px]',
-              videoClassName
-            )}
-          />
+              }}
+              onPause={() => {
+                setIsPlaying(false);
+                setBuffering(false);
+              }}
+              onTimeUpdate={(e) => {
+                setCurrentTime(e.currentTarget.currentTime);
+              }}
+              onError={() => {
+                if (nearViewport) {
+                  setFailed(true);
+                  setBuffering(false);
+                }
+              }}
+              className={cn(
+                'w-full object-contain block mx-auto',
+                compact ? 'max-h-56' : 'max-h-[500px] sm:max-h-[540px]',
+                videoClassName
+              )}
+            />
+          </div>
 
           {/* Centered Play icon only when paused or Save-Data mode */}
           {!isPlaying && !buffering && (

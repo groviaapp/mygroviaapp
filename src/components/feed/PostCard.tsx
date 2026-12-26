@@ -51,7 +51,8 @@ import {
   NovaReactionDef,
   NovaReactionIcon,
 } from '@/components/ui/reaction-picker';
-import { FeedVideoPlayer } from '@/components/feed/FeedVideoPlayer';
+import { FeedVideoExpandPayload, FeedVideoPlayer } from '@/components/feed/FeedVideoPlayer';
+import { openReelsOverlay } from '@/components/reels/reels-launcher';
 import { WhoReactedModal } from '@/components/feed/WhoReactedModal';
 import { getPostBackgroundPreset } from '@/lib/post-presets';
 import { cn, formatCompactNumber } from '@/lib/utils';
@@ -285,32 +286,44 @@ export function PostCard({
   const handleExpandVideoInReels = useCallback(
     (
       targetPost: Partial<SerializedPost> & { id?: string; _id?: string; hashId?: string },
-      state: { currentTime: number; muted: boolean }
+      state: FeedVideoExpandPayload
     ) => {
       const targetId = String(targetPost.id || targetPost._id || targetPost.hashId || '');
       if (!targetId) return;
-      if (typeof window !== 'undefined') {
-        try {
-          window.sessionStorage.setItem(
-            'grovia_reels_launch_v1',
-            JSON.stringify({
-              post: {
-                ...targetPost,
-                id: String(targetPost.id || targetPost._id || targetId),
-              },
-              currentTime: state.currentTime,
-              muted: state.muted,
-              ts: Date.now(),
-            })
-          );
-        } catch {
-          // ignore storage errors
-        }
-      }
-      const tabParam = reelSource === 'feed' && user ? 'auto' : 'for_you';
-      router.push(`/reels?start=${encodeURIComponent(targetId)}&tab=${tabParam}`);
+      const normalizedPost: SerializedPost = {
+        id: String(targetPost.id || targetPost._id || targetId),
+        _id: targetPost._id,
+        hashId: targetPost.hashId || '',
+        content: targetPost.content || '',
+        type: targetPost.type || 'video',
+        author: targetPost.author || {
+          _id: '',
+          username: '',
+          firstName: '',
+          lastName: '',
+          avatar: '',
+        },
+        media: targetPost.media || [],
+        reactionsCount: targetPost.reactionsCount || 0,
+        commentsCount: targetPost.commentsCount || 0,
+        repostsCount: targetPost.repostsCount || 0,
+        viewsCount: targetPost.viewsCount || 0,
+        viewerReactions: targetPost.viewerReactions,
+        isBookmarked: targetPost.isBookmarked,
+        commentsDisabled: targetPost.commentsDisabled,
+        title: targetPost.title,
+        createdAt: targetPost.createdAt || new Date().toISOString(),
+      };
+      openReelsOverlay({
+        post: normalizedPost,
+        tab: reelSource === 'feed' && user ? 'auto' : 'for_you',
+        initialTime: state.currentTime,
+        initialMuted: state.muted,
+        sourceVideoEl: state.videoEl,
+        restoreVideo: state.restoreVideo,
+      });
     },
-    [reelSource, router, user]
+    [reelSource, user]
   );
 
   const liked = viewerReactions.length > 0;
