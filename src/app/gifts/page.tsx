@@ -148,12 +148,23 @@ export default function GiftsAndMeritsPage() {
         </div>
 
         <div className="p-4 space-y-5">
-          {loading || !data ? (
+          {loading ? (
             <div className="space-y-3 animate-pulse">
               {[1, 2, 3].map((n) => (
                 <div key={n} className="h-24 rounded-2xl bg-fill-qt" />
               ))}
             </div>
+          ) : !data ? (
+            <EmptyState
+              icon={Gift}
+              title="Could not load Gifts & Merits"
+              description="Please check your connection and try again."
+              action={
+                <Button size="sm" variant="primary" onClick={() => void loadData()}>
+                  Retry
+                </Button>
+              }
+            />
           ) : tab === 'send' ? (
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-2 gap-2">

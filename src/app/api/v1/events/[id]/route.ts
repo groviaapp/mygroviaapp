@@ -112,6 +112,66 @@ export async function POST(
   }
 }
 
+const patchEventSchema = z.object({
+  title: z.string().trim().min(3).max(160).optional(),
+  description: z.string().trim().max(3000).optional(),
+  category: z.string().trim().max(60).optional(),
+  eventType: z.enum(['in_person', 'online']).optional(),
+  location: z.string().trim().max(200).optional(),
+  onlineUrl: z.string().trim().max(400).optional(),
+  startsAt: z.string().optional(),
+  endsAt: z.string().nullable().optional(),
+  privacy: z.enum(['public', 'private']).optional(),
+  cover: z.string().trim().optional(),
+});
+
+export async function PATCH(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { user } = await requireAuth(req);
+    await connectDB();
+    const { id } = await context.params;
+    if (!Types.ObjectId.isValid(id)) throw new NotFoundError('Event not found.');
+    const body = patchEventSchema.parse(await req.json());
+
+    const event = await CommunityEvent.findById(id);
+    if (!event) throw new NotFoundError('Event not found.');
+    const isAllowed =
+      String(event.hostId) === String(user._id) ||
+      user.role === UserRole.ROOT ||
+      user.role === UserRole.ADMIN;
+    if (!isAllowed) throw new ForbiddenError('Only the host can edit this event.');
+
+    if (body.title !== undefined) event.title = body.title;
+    if (body.description !== undefined) event.description = body.description;
+    if (body.category !== undefined) event.category = body.category;
+    if (body.eventType !== undefined) event.eventType = body.eventType;
+    if (body.location !== undefined) event.location = body.location;
+    if (body.onlineUrl !== undefined) event.onlineUrl = body.onlineUrl;
+    if (body.privacy !== undefined) event.privacy = body.privacy;
+    if (body.cover !== undefined) event.cover = body.cover;
+    if (body.startsAt) {
+      const parsed = new Date(body.startsAt);
+      if (!Number.isNaN(parsed.getTime())) event.startsAt = parsed;
+    }
+    if (body.endsAt !== undefined) {
+      if (!body.endsAt) {
+        event.endsAt = null;
+      } else {
+        const parsedEnd = new Date(body.endsAt);
+        if (!Number.isNaN(parsedEnd.getTime())) event.endsAt = parsedEnd;
+      }
+    }
+
+    await event.save();
+    return apiSuccess({ id: String(event._id), updated: true });
+  } catch (err) {
+    return apiError(err);
+  }
+}
+
 export async function DELETE(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }

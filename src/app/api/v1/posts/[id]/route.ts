@@ -4,7 +4,8 @@ import { connectDB } from '@/lib/db';
 import { getOptionalAuth, requireAuth } from '@/lib/auth/session';
 import { apiError, apiSuccess, ForbiddenError, NotFoundError } from '@/lib/api-response';
 import { Bookmark, Comment, Post, Reaction } from '@/models/Post';
-import { PostUnlock } from '@/models/RichMedia';
+import { HiddenPost, PostUnlock } from '@/models/RichMedia';
+import { CommunityGroup, CommunityPage } from '@/models/Community';
 import { CreatorSubscription } from '@/models/Finance';
 import { Media } from '@/models/Media';
 import { User } from '@/models/User';
@@ -150,6 +151,9 @@ export async function GET(
 const patchPostSchema = z.object({
   content: z.string().max(10000).optional(),
   title: z.string().max(160).optional(),
+  location: z.string().max(160).optional(),
+  audience: z.enum(['public', 'followers', 'only_me']).optional(),
+  commentsDisabled: z.boolean().optional(),
   isSensitive: z.boolean().optional(),
   profilePinned: z.boolean().optional(),
   globalPinned: z.boolean().optional(),
@@ -160,6 +164,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    await connectDB();
     const { user } = await requireAuth(req);
     const { id } = await context.params;
     const body = patchPostSchema.parse(await req.json());
@@ -180,14 +185,31 @@ export async function PATCH(
       post.mentions = extractMentions(body.content);
       post.edited = true;
     }
-    if (body.title !== undefined) post.title = body.title;
+    if (body.title !== undefined) {
+      post.title = body.title;
+      post.edited = true;
+    }
+    if (body.location !== undefined) post.location = body.location;
+    if (body.audience !== undefined) post.audience = body.audience;
+    if (body.commentsDisabled !== undefined) post.commentsDisabled = body.commentsDisabled;
     if (body.isSensitive !== undefined) post.isSensitive = body.isSensitive;
     if (body.profilePinned !== undefined) post.profilePinned = body.profilePinned;
     if (body.globalPinned !== undefined) post.globalPinned = body.globalPinned;
 
     await post.save();
-    publishPostRealtimeEvent(String(post._id), 'post:updated', {});
-    return apiSuccess({ id: String(post._id), updated: true });
+    publishPostRealtimeEvent(String(post._id), 'post_updated', {});
+    return apiSuccess({
+      id: String(post._id),
+      updated: true,
+      content: post.content,
+      title: post.title,
+      location: post.location,
+      audience: post.audience,
+      commentsDisabled: post.commentsDisabled,
+      isSensitive: post.isSensitive,
+      profilePinned: post.profilePinned,
+      edited: post.edited,
+    });
   } catch (err) {
     return apiError(err);
   }
@@ -198,6 +220,7 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    await connectDB();
     const { user } = await requireAuth(req);
     const { id } = await context.params;
     const post = await findPostByIdOrHash(id);
@@ -210,22 +233,41 @@ export async function DELETE(
       user.role === UserRole.MODERATOR;
     if (!isOwner && !isAdmin) throw new ForbiddenError('Cannot delete this publication.');
 
-    const mediaRows = await Media.find({ targetType: 'post', targetId: post._id }).select('_id');
-    await Promise.all(mediaRows.map((m) => deleteMediaRecord(String(m._id))));
+    const mediaRows = await Media.find({ targetType: 'post', targetId: post._id }).select('_id').lean();
+    if (mediaRows.length > 0) {
+      await Promise.allSettled(mediaRows.map((m) => deleteMediaRecord(String(m._id))));
+    }
 
-    await Promise.all([
+    await Promise.allSettled([
       Comment.deleteMany({ postId: post._id }),
       Reaction.deleteMany({ targetType: 'post', targetId: post._id }),
       Bookmark.deleteMany({ targetType: 'post', targetId: post._id }),
+      PostUnlock.deleteMany({ postId: post._id }),
+      HiddenPost.deleteMany({ postId: post._id }),
       Post.deleteOne({ _id: post._id }),
       User.updateOne(
         { _id: post.userId, publicationsCount: { $gt: 0 } },
         { $inc: { publicationsCount: -1 } }
       ),
+      post.pageId
+        ? CommunityPage.updateOne(
+            { _id: post.pageId, postsCount: { $gt: 0 } },
+            { $inc: { postsCount: -1 } }
+          )
+        : Promise.resolve(),
+      post.groupId
+        ? CommunityGroup.updateOne(
+            { _id: post.groupId, postsCount: { $gt: 0 } },
+            { $inc: { postsCount: -1 } }
+          )
+        : Promise.resolve(),
     ]);
 
-    publishFeedRealtimeEvent('post:deleted', { postId: String(post._id) });
-    return apiSuccess({ deleted: true });
+    publishFeedRealtimeEvent('post_deleted', {
+      postId: String(post._id),
+      actorId: String(user._id),
+    });
+    return apiSuccess({ deleted: true, id: String(post._id) });
   } catch (err) {
     return apiError(err);
   }

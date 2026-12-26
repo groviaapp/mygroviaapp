@@ -115,11 +115,22 @@ export default function AffiliatesPage() {
                 </Link>
               }
             />
-          ) : loading || !data ? (
+          ) : loading ? (
             <div className="space-y-3 animate-pulse">
               <div className="h-32 rounded-2xl bg-fill-qt" />
               <div className="h-24 rounded-2xl bg-fill-qt" />
             </div>
+          ) : !data ? (
+            <EmptyState
+              icon={Share2}
+              title="Could not load referral details"
+              description="Please check your connection and try again."
+              action={
+                <Button size="sm" variant="primary" onClick={() => void loadAffiliates()}>
+                  Retry
+                </Button>
+              }
+            />
           ) : (
             <>
               <div className="rounded-2xl border border-bord-pr bg-fill-qt/50 p-5 space-y-3">

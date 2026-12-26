@@ -18,12 +18,13 @@ export async function GET(req: NextRequest) {
     const limit = Math.min(50, Math.max(1, Number(searchParams.get('limit') || 30)));
 
     const filter: Record<string, unknown> = { status: 'active' };
+    const andClauses: Record<string, unknown>[] = [];
     if (category && category !== 'all') {
       filter.category = new RegExp(`^${category.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
     }
     if (q) {
       const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-      filter.$or = [{ name: re }, { description: re }, { category: re }, { location: re }];
+      andClauses.push({ $or: [{ name: re }, { description: re }, { category: re }, { location: re }] });
     }
 
     let followedIds = new Set<string>();
@@ -34,12 +35,16 @@ export async function GET(req: NextRequest) {
       followedIds = new Set(follows.map((f) => String(f.pageId)));
 
       if (tab === 'mine') {
-        filter.$or = [{ ownerId: authCtx.user._id }, { adminIds: authCtx.user._id }];
+        andClauses.push({ $or: [{ ownerId: authCtx.user._id }, { adminIds: authCtx.user._id }] });
       } else if (tab === 'following') {
         filter._id = { $in: Array.from(followedIds) };
       }
     } else if (tab === 'mine' || tab === 'following') {
       return apiSuccess([]);
+    }
+
+    if (andClauses.length > 0) {
+      filter.$and = andClauses;
     }
 
     const pages = await CommunityPage.find(filter)

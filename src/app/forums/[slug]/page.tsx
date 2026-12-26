@@ -4,11 +4,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
-  ArrowLeft,
   CheckCircle2,
   Eye,
   Lock,
   MessageSquare,
+  Pencil,
   Pin,
   Send,
   Trash2,
@@ -19,6 +19,9 @@ import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Input } from '@/components/ui/input';
+import { Modal } from '@/components/ui/modal';
+import { Textarea } from '@/components/ui/textarea';
 import { useApp } from '@/components/providers/AppContext';
 import { useToast } from '@/components/providers/ToastProvider';
 import { apiFetch } from '@/lib/api-client';
@@ -124,6 +127,40 @@ export default function ForumThreadPage() {
     }
   }
 
+  const [editOpen, setEditOpen] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editContent, setEditContent] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  function openEditTopic() {
+    if (!data) return;
+    setEditTitle(data.thread.title);
+    setEditContent(data.thread.content);
+    setEditOpen(true);
+  }
+
+  async function handleSaveTopic(e: React.FormEvent) {
+    e.preventDefault();
+    if (!data) return;
+    setSavingEdit(true);
+    try {
+      await apiFetch(`/forums/${encodeURIComponent(data.thread.slug)}`, {
+        method: 'PATCH',
+        json: {
+          title: editTitle.trim(),
+          content: editContent.trim(),
+        },
+      });
+      success('Topic updated');
+      setEditOpen(false);
+      await loadThread();
+    } catch (err) {
+      error('Could not update topic', err instanceof Error ? err.message : undefined);
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
   async function handleDelete() {
     if (!data || !window.confirm('Delete this topic permanently?')) return;
     try {
@@ -163,6 +200,9 @@ export default function ForumThreadPage() {
                   aria-label="Toggle lock"
                 >
                   <Lock className="h-4 w-4" />
+                </Button>
+                <Button size="icon" variant="secondary" onClick={openEditTopic} aria-label="Edit topic">
+                  <Pencil className="h-4 w-4" />
                 </Button>
                 <Button size="icon" variant="danger" onClick={handleDelete} aria-label="Delete topic">
                   <Trash2 className="h-4 w-4" />
@@ -321,6 +361,33 @@ export default function ForumThreadPage() {
           </div>
         )}
       </div>
+
+      <Modal open={editOpen} onClose={() => setEditOpen(false)} title="Edit Topic">
+        <form onSubmit={handleSaveTopic} className="space-y-4">
+          <Input
+            label="Topic title"
+            value={editTitle}
+            onChange={(e) => setEditTitle(e.target.value)}
+            required
+            maxLength={200}
+          />
+          <Textarea
+            label="Details"
+            value={editContent}
+            onChange={(e) => setEditContent(e.target.value)}
+            rows={6}
+            required
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setEditOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" loading={savingEdit}>
+              Save changes
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </AppShell>
   );
 }

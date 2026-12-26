@@ -4,12 +4,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
-  ArrowLeft,
   Calendar,
   Check,
   Clock,
   ExternalLink,
   MapPin,
+  Pencil,
   Star,
   Trash2,
   Users,
@@ -21,6 +21,10 @@ import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Input } from '@/components/ui/input';
+import { Modal } from '@/components/ui/modal';
+import { Select } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import { useApp } from '@/components/providers/AppContext';
 import { useToast } from '@/components/providers/ToastProvider';
 import { apiFetch } from '@/lib/api-client';
@@ -115,6 +119,49 @@ export default function EventDetailPage() {
     }
   }
 
+  const [editOpen, setEditOpen] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [editLocation, setEditLocation] = useState('');
+  const [editOnlineUrl, setEditOnlineUrl] = useState('');
+  const [editEventType, setEditEventType] = useState<'in_person' | 'online'>('in_person');
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  function openEditEvent() {
+    if (!data) return;
+    setEditTitle(data.event.title);
+    setEditDescription(data.event.description || '');
+    setEditLocation(data.event.location || '');
+    setEditOnlineUrl(data.event.onlineUrl || '');
+    setEditEventType(data.event.eventType);
+    setEditOpen(true);
+  }
+
+  async function handleSaveEvent(e: React.FormEvent) {
+    e.preventDefault();
+    if (!data) return;
+    setSavingEdit(true);
+    try {
+      await apiFetch(`/events/${data.event.id}`, {
+        method: 'PATCH',
+        json: {
+          title: editTitle.trim(),
+          description: editDescription.trim(),
+          eventType: editEventType,
+          location: editLocation.trim(),
+          onlineUrl: editOnlineUrl.trim(),
+        },
+      });
+      success('Event updated');
+      setEditOpen(false);
+      await loadEvent();
+    } catch (err) {
+      error('Could not update event', err instanceof Error ? err.message : undefined);
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
   async function handleDelete() {
     if (!data || !window.confirm('Delete this event permanently?')) return;
     setDeleting(true);
@@ -140,10 +187,14 @@ export default function EventDetailPage() {
               </h1>
             </div>
             {data?.event.isHost && (
-              <Button size="sm" variant="danger" loading={deleting} onClick={handleDelete}>
-                <Trash2 className="h-4 w-4" />
-                <span>Delete</span>
-              </Button>
+              <div className="flex items-center gap-1.5">
+                <Button size="icon" variant="secondary" onClick={openEditEvent} aria-label="Edit event">
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button size="icon" variant="danger" loading={deleting} onClick={handleDelete} aria-label="Delete event">
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
             )}
           </div>
         </div>
@@ -350,6 +401,51 @@ export default function EventDetailPage() {
           </div>
         )}
       </div>
+
+      <Modal open={editOpen} onClose={() => setEditOpen(false)} title="Edit Event">
+        <form onSubmit={handleSaveEvent} className="space-y-4">
+          <Input
+            label="Event title"
+            value={editTitle}
+            onChange={(e) => setEditTitle(e.target.value)}
+            required
+            maxLength={160}
+          />
+          <Select
+            label="Event format"
+            value={editEventType}
+            onChange={(e) => setEditEventType(e.target.value as 'in_person' | 'online')}
+          >
+            <option value="in_person">In person</option>
+            <option value="online">Online</option>
+          </Select>
+          <Input
+            label="Location"
+            value={editLocation}
+            onChange={(e) => setEditLocation(e.target.value)}
+          />
+          {editEventType === 'online' && (
+            <Input
+              label="Online meeting URL"
+              value={editOnlineUrl}
+              onChange={(e) => setEditOnlineUrl(e.target.value)}
+            />
+          )}
+          <Textarea
+            label="Description"
+            value={editDescription}
+            onChange={(e) => setEditDescription(e.target.value)}
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setEditOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" loading={savingEdit}>
+              Save changes
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </AppShell>
   );
 }

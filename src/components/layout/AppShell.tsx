@@ -247,13 +247,6 @@ export function AppShell({
       show: features?.jobs !== false,
     },
     {
-      id: 'nav-games',
-      href: '/games',
-      label: 'Games',
-      icon: Gamepad2,
-      show: true,
-    },
-    {
       id: 'nav-settings',
       href: '/settings',
       label: dict.nav.settings,
@@ -331,36 +324,35 @@ export function AppShell({
           : 'min-h-screen'
       )}
     >
-      {/* Mobile Sticky Top Header matching mobile/components/layout/ApplicationHeader.vue */}
+      {/* Mobile Sticky Top Header with centered logo and clean left/right controls */}
       {!hideMobileChrome && !hideMobileHeader && (
         <header className="md:hidden sticky top-0 z-40 pt-safe px-safe bg-bg-pr/95 backdrop-blur-xs border-b border-bord-tr">
-          <div className="min-h-14 px-4 sm:px-5 py-2 flex items-center justify-between gap-2">
+          <div className="relative min-h-14 px-4 sm:px-5 py-2 flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => setMobileHeaderMenuOpen(true)}
-              className="flex items-center gap-2 min-w-0 cursor-pointer"
+              className="flex items-center gap-1.5 min-w-0 max-w-[36vw] cursor-pointer z-10"
               aria-label="Open navigation menu"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={logoSrc} alt={appName} className="h-6 w-auto object-contain shrink-0" suppressHydrationWarning />
-              <h4 className="text-title-3 font-medium text-lab-pr truncate">{mobileTitle}</h4>
+              <h4 className="text-title-3 font-semibold text-lab-pr truncate">{mobileTitle}</h4>
               <ChevronDown className="size-4 text-lab-pr3 shrink-0" />
             </button>
 
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              <Link
-                href="/games"
-                className={cn(
-                  'size-9 rounded-full hover:bg-fill-qt flex items-center justify-center transition-colors',
-                  pathname.startsWith('/games')
-                    ? 'text-brand-900 bg-brand-900/10'
-                    : 'text-lab-pr2'
-                )}
-                aria-label="Play Games"
-                title="Play Tic-Tac-Toe"
-              >
-                <Gamepad2 className="size-5" />
-              </Link>
+            <Link
+              href="/"
+              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 inline-flex items-center justify-center py-1 px-2"
+              aria-label={appName}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={logoSrc}
+                alt={appName}
+                className="h-6 w-auto max-w-[120px] object-contain"
+                suppressHydrationWarning
+              />
+            </Link>
+
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 z-10">
               <button
                 type="button"
                 onClick={toggleTheme}
@@ -388,7 +380,7 @@ export function AppShell({
               ) : (
                 <Link
                   href="/auth/login"
-                  className="text-par-s font-semibold leading-none bg-lab-pr2 text-bg-pr px-4 py-2 rounded-full smoothing hover:opacity-90"
+                  className="text-par-s font-semibold leading-none bg-lab-pr2 text-bg-pr px-3.5 py-2 rounded-full smoothing hover:opacity-90"
                 >
                   Sign in
                 </Link>
@@ -1057,18 +1049,15 @@ export function AppShell({
                   {section.items.map((item) => {
                     const Icon = item.icon;
                     return (
-                      <button
+                      <Link
                         key={item.href}
-                        type="button"
-                        onClick={() => {
-                          setMobileHeaderMenuOpen(false);
-                          router.push(item.href);
-                        }}
+                        href={item.href}
+                        onClick={() => setMobileHeaderMenuOpen(false)}
                         className="flex items-center gap-2.5 rounded-xl bg-bg-pr px-3.5 py-3 text-left text-par-s font-semibold text-lab-pr2 hover:bg-fill-qt active:scale-[0.98] transition-all cursor-pointer"
                       >
                         <Icon className="size-4.5 text-lab-sc shrink-0" />
                         <span className="truncate">{item.label}</span>
-                      </button>
+                      </Link>
                     );
                   })}
                 </div>

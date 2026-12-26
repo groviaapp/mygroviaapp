@@ -124,6 +124,55 @@ export async function POST(
   }
 }
 
+const patchBlogSchema = z.object({
+  title: z.string().trim().min(4).max(200).optional(),
+  excerpt: z.string().trim().max(400).optional(),
+  content: z.string().trim().min(20).max(50000).optional(),
+  category: z.string().trim().max(60).optional(),
+  tags: z.array(z.string().trim().max(30)).max(10).optional(),
+  coverUrl: z.string().trim().optional(),
+  status: z.enum(['published', 'draft']).optional(),
+});
+
+export async function PATCH(
+  req: NextRequest,
+  context: { params: Promise<{ slug: string }> }
+) {
+  try {
+    const { user } = await requireAuth(req);
+    await connectDB();
+    const { slug } = await context.params;
+    const body = patchBlogSchema.parse(await req.json());
+
+    const article = await BlogArticle.findOne({ slug: slug.toLowerCase() });
+    if (!article) throw new NotFoundError('Article not found.');
+    const isAllowed =
+      String(article.authorId) === String(user._id) ||
+      user.role === UserRole.ROOT ||
+      user.role === UserRole.ADMIN;
+    if (!isAllowed) throw new ForbiddenError('Cannot edit this article.');
+
+    if (body.title !== undefined) article.title = body.title;
+    if (body.excerpt !== undefined) article.excerpt = body.excerpt;
+    if (body.content !== undefined) {
+      article.content = body.content;
+      const wordCount = body.content.split(/\s+/).filter(Boolean).length;
+      article.readingMinutes = Math.max(1, Math.round(wordCount / 200));
+    }
+    if (body.category !== undefined) article.category = body.category;
+    if (body.tags !== undefined) {
+      article.tags = body.tags.map((t) => t.replace(/^#/, '').toLowerCase()).filter(Boolean);
+    }
+    if (body.coverUrl !== undefined) article.coverUrl = body.coverUrl;
+    if (body.status !== undefined) article.status = body.status;
+
+    await article.save();
+    return apiSuccess({ id: String(article._id), slug: article.slug, updated: true });
+  } catch (err) {
+    return apiError(err);
+  }
+}
+
 export async function DELETE(
   req: NextRequest,
   context: { params: Promise<{ slug: string }> }

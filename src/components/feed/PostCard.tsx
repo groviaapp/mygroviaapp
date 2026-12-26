@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -22,6 +22,7 @@ import {
   MessageSquareOff,
   MoreHorizontal,
   Pause,
+  Pencil,
   Pin,
   Play,
   Repeat2,
@@ -107,7 +108,9 @@ function getFileFormatIconSrc(extension?: string, filename?: string): string {
 
 export interface SerializedPost {
   id: string;
+  _id?: string;
   hashId: string;
+  edited?: boolean;
   author: {
     _id: string;
     id?: string;
@@ -204,11 +207,13 @@ const LOVE_REACTION_ID = '2764-fe0f';
 export function PostCard({
   post,
   onDeleted,
+  onUpdated,
   onQuote,
   isDetailView = false,
 }: {
   post: SerializedPost;
   onDeleted?: (id: string) => void;
+  onUpdated?: (id: string, patch: Partial<SerializedPost>) => void;
   onQuote?: (post: SerializedPost) => void;
   isDetailView?: boolean;
 }) {
@@ -218,9 +223,26 @@ export function PostCard({
   const { error, success } = useToast();
 
   const [unlockedPost, setUnlockedPost] = useState<SerializedPost | null>(null);
-  const activePost = unlockedPost || post;
+  const [editedPatch, setEditedPatch] = useState<Partial<SerializedPost> | null>(null);
+  const activePost: SerializedPost = {
+    ...(unlockedPost || post),
+    ...(editedPatch || {}),
+  };
   const [unlocking, setUnlocking] = useState(false);
   const [hiddenByMe, setHiddenByMe] = useState(false);
+  const [deletedByMe, setDeletedByMe] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editTitle, setEditTitle] = useState(post.title || '');
+  const [editContent, setEditContent] = useState(post.content || '');
+  const [editAudience, setEditAudience] = useState<'public' | 'followers' | 'only_me'>(
+    post.audience || 'public'
+  );
+  const [editCommentsDisabled, setEditCommentsDisabled] = useState(Boolean(post.commentsDisabled));
+  const [editSensitive, setEditSensitive] = useState(Boolean(post.isSensitive));
+  const [savingEdit, setSavingEdit] = useState(false);
+  const menuContainerRef = useRef<HTMLDivElement>(null);
 
   const [viewerReactions, setViewerReactions] = useState<string[]>(post.viewerReactions || []);
   const [reactionsCount, setReactionsCount] = useState(post.reactionsCount || 0);
@@ -254,7 +276,32 @@ export function PostCard({
     })),
   ];
 
-  const isOwner = Boolean(user && post.author?._id && String(post.author._id) === user.id);
+  const postTargetId = post.id || post._id || post.hashId;
+  const authorIdStr = post.author?._id
+    ? String(post.author._id)
+    : (post.author as { id?: string } | undefined)?.id
+      ? String((post.author as { id?: string }).id)
+      : '';
+  const isOwner = Boolean(
+    user &&
+      ((authorIdStr && authorIdStr === user.id) ||
+        (post.author?.username && post.author.username === user.username))
+  );
+  const isAdmin = Boolean(
+    user && (user.role === 'root' || user.role === 'admin' || user.role === 'moderator')
+  );
+  const canDelete = isOwner || isAdmin;
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onOutsideClick = (e: MouseEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutsideClick);
+    return () => document.removeEventListener('mousedown', onOutsideClick);
+  }, [menuOpen]);
   const authorHandle = (
     (isOwner ? user?.username : post.author?.username) ||
     post.author?.username ||
@@ -489,12 +536,70 @@ export function PostCard({
   }
 
   async function handleDelete() {
+    if (deleting) return;
+    setDeleting(true);
     try {
-      await apiFetch(`/posts/${post.id}`, { method: 'DELETE' });
+      await apiFetch(`/posts/${encodeURIComponent(postTargetId)}`, { method: 'DELETE' });
+      setDeleteConfirmOpen(false);
+      setMenuOpen(false);
+      setDeletedByMe(true);
       success('Post deleted');
-      onDeleted?.(post.id);
+      onDeleted?.(post.id || postTargetId);
     } catch (err) {
       error('Failed to delete post', err instanceof Error ? err.message : undefined);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  function openEditModal() {
+    setEditTitle(activePost.title || '');
+    setEditContent(activePost.content || '');
+    setEditAudience(activePost.audience || 'public');
+    setEditCommentsDisabled(Boolean(activePost.commentsDisabled));
+    setEditSensitive(Boolean(activePost.isSensitive));
+    setMenuOpen(false);
+    setEditOpen(true);
+  }
+
+  async function handleSaveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (savingEdit) return;
+    setSavingEdit(true);
+    try {
+      const updated = await apiFetch<{
+        content?: string;
+        title?: string;
+        audience?: 'public' | 'followers' | 'only_me';
+        commentsDisabled?: boolean;
+        isSensitive?: boolean;
+        edited?: boolean;
+      }>(`/posts/${encodeURIComponent(postTargetId)}`, {
+        method: 'PATCH',
+        json: {
+          title: editTitle.trim(),
+          content: editContent.trim(),
+          audience: editAudience,
+          commentsDisabled: editCommentsDisabled,
+          isSensitive: editSensitive,
+        },
+      });
+      const patch: Partial<SerializedPost> = {
+        title: updated.title ?? editTitle.trim(),
+        content: updated.content ?? editContent.trim(),
+        audience: updated.audience ?? editAudience,
+        commentsDisabled: updated.commentsDisabled ?? editCommentsDisabled,
+        isSensitive: updated.isSensitive ?? editSensitive,
+        edited: true,
+      };
+      setEditedPatch((prev) => ({ ...(prev || {}), ...patch }));
+      onUpdated?.(post.id || postTargetId, patch);
+      setEditOpen(false);
+      success('Post updated');
+    } catch (err) {
+      error('Could not update post', err instanceof Error ? err.message : undefined);
+    } finally {
+      setSavingEdit(false);
     }
   }
 
@@ -623,6 +728,10 @@ export function PostCard({
   const bgPreset = !activePost.isLocked ? getPostBackgroundPreset(activePost.backgroundPreset) : null;
   const currencyCode = bootstrap?.config?.defaultCurrency || 'NGN';
 
+  if (deletedByMe) {
+    return null;
+  }
+
   if (hiddenByMe) {
     return (
       <article className="bg-bg-pr border-b border-bord-tr px-4 py-3.5 flex items-center justify-between gap-3">
@@ -735,6 +844,12 @@ export function PostCard({
                 >
                   {formatRelativeTime(post.createdAt, locale)}
                 </Link>
+                {activePost.edited && (
+                  <>
+                    <span className="text-lab-tr shrink-0">·</span>
+                    <span className="text-lab-tr shrink-0">Edited</span>
+                  </>
+                )}
                 <span className="text-lab-tr shrink-0">·</span>
                 <span
                   title={
@@ -765,7 +880,7 @@ export function PostCard({
             </div>
           </div>
 
-          <div className="relative shrink-0">
+          <div ref={menuContainerRef} className="relative shrink-0">
             <button
               type="button"
               onClick={() => setMenuOpen((v) => !v)}
@@ -775,37 +890,48 @@ export function PostCard({
               <MoreHorizontal className="h-4 w-4" />
             </button>
             {menuOpen && (
-              <div className="absolute right-0 mt-1 w-44 rounded-2xl border border-bord-pr bg-bg-pr shadow-vertical-tr py-1 z-20">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    handleTranslate();
-                  }}
-                  className="w-full px-3.5 py-2 text-left text-cap-l text-lab-pr hover:bg-fill-pr flex items-center gap-2"
-                >
-                  <Globe className="h-4 w-4" /> {translatedText ? 'Show original' : 'Translate'}
-                </button>
+              <div className="absolute right-0 mt-1 w-48 rounded-2xl border border-bord-pr bg-bg-pr shadow-vertical-tr py-1 z-20">
+                {activePost.content && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      handleTranslate();
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-cap-l text-lab-pr hover:bg-fill-pr flex items-center gap-2 cursor-pointer"
+                  >
+                    <Globe className="h-4 w-4" /> {translatedText ? 'Show original' : 'Translate'}
+                  </button>
+                )}
                 {isOwner && (
                   <>
                     <button
                       type="button"
-                      onClick={handlePin}
-                      className="w-full px-3.5 py-2 text-left text-cap-l text-lab-pr hover:bg-fill-pr flex items-center gap-2"
+                      onClick={openEditModal}
+                      className="w-full px-3.5 py-2 text-left text-cap-l text-lab-pr hover:bg-fill-pr flex items-center gap-2 cursor-pointer"
                     >
-                      <Pin className="h-4 w-4" /> {pinned ? 'Unpin' : 'Pin to profile'}
+                      <Pencil className="h-4 w-4" /> Edit post
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        handleDelete();
-                      }}
-                      className="w-full px-3.5 py-2 text-left text-cap-l text-red-900 hover:bg-fill-pr flex items-center gap-2"
+                      onClick={handlePin}
+                      className="w-full px-3.5 py-2 text-left text-cap-l text-lab-pr hover:bg-fill-pr flex items-center gap-2 cursor-pointer"
                     >
-                      <Trash2 className="h-4 w-4" /> Delete
+                      <Pin className="h-4 w-4" /> {pinned ? 'Unpin' : 'Pin to profile'}
                     </button>
                   </>
+                )}
+                {canDelete && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setDeleteConfirmOpen(true);
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-cap-l text-red-900 hover:bg-fill-pr flex items-center gap-2 cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" /> Delete post
+                  </button>
                 )}
                 {!isOwner && user && (
                   <button
@@ -816,16 +942,18 @@ export function PostCard({
                     <EyeOff className="h-4 w-4" /> Hide post
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setReportOpen(true);
-                  }}
-                  className="w-full px-3.5 py-2 text-left text-cap-l text-red-900 hover:bg-fill-pr flex items-center gap-2"
-                >
-                  <Flag className="h-4 w-4" /> Report post
-                </button>
+                {!isOwner && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setReportOpen(true);
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-cap-l text-red-900 hover:bg-fill-pr flex items-center gap-2 cursor-pointer"
+                  >
+                    <Flag className="h-4 w-4" /> Report post
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1684,6 +1812,123 @@ export function PostCard({
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Edit Publication Modal */}
+      <Modal
+        open={editOpen}
+        onClose={() => {
+          if (!savingEdit) setEditOpen(false);
+        }}
+        title="Edit Publication"
+        maxWidthClass="max-w-lg"
+      >
+        <form onSubmit={handleSaveEdit} className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="block text-cap-l font-semibold text-lab-pr">Title (optional)</label>
+            <input
+              type="text"
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              placeholder="Add an optional headline..."
+              maxLength={160}
+              className="w-full h-11 rounded-xl bg-input-pr border border-transparent focus:border-bord-pr px-3.5 text-par-n text-lab-pr placeholder:text-lab-tr outline-hidden"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="block text-cap-l font-semibold text-lab-pr">Content</label>
+            <textarea
+              value={editContent}
+              onChange={(e) => setEditContent(e.target.value)}
+              rows={5}
+              maxLength={10000}
+              placeholder="Update your post..."
+              className="w-full rounded-xl bg-input-pr border border-transparent focus:border-bord-pr p-3.5 text-par-n text-lab-pr placeholder:text-lab-tr outline-hidden resize-y"
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="block text-cap-l font-semibold text-lab-pr">Audience</label>
+              <select
+                value={editAudience}
+                onChange={(e) =>
+                  setEditAudience(e.target.value as 'public' | 'followers' | 'only_me')
+                }
+                className="w-full h-11 rounded-xl bg-input-pr border border-transparent focus:border-bord-pr px-3.5 text-par-s text-lab-pr outline-hidden"
+              >
+                <option value="public">Public</option>
+                <option value="followers">Followers only</option>
+                <option value="only_me">Only me</option>
+              </select>
+            </div>
+            <div className="flex flex-col justify-center gap-2 pt-1">
+              <label className="inline-flex items-center gap-2 text-cap-l text-lab-pr2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editCommentsDisabled}
+                  onChange={(e) => setEditCommentsDisabled(e.target.checked)}
+                  className="accent-brand-900"
+                />
+                <span>Turn off comments</span>
+              </label>
+              <label className="inline-flex items-center gap-2 text-cap-l text-lab-pr2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editSensitive}
+                  onChange={(e) => setEditSensitive(e.target.checked)}
+                  className="accent-brand-900"
+                />
+                <span>Mark media as sensitive</span>
+              </label>
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setEditOpen(false)}
+              disabled={savingEdit}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" size="sm" loading={savingEdit}>
+              Save changes
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Delete Confirmation Modal */}
+      <Modal
+        open={deleteConfirmOpen}
+        onClose={() => {
+          if (!deleting) setDeleteConfirmOpen(false);
+        }}
+        title="Delete Publication?"
+        description="This publication and its comments will be permanently removed."
+        maxWidthClass="max-w-sm"
+      >
+        <div className="flex justify-end gap-2 pt-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setDeleteConfirmOpen(false)}
+            disabled={deleting}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            size="sm"
+            loading={deleting}
+            onClick={() => void handleDelete()}
+          >
+            Delete
+          </Button>
+        </div>
       </Modal>
 
       <ReportModal

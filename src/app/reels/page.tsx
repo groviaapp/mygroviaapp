@@ -57,6 +57,8 @@ function ReelSlide({
   isActive,
   shouldMountVideo,
   muted,
+  autoplayBlocked,
+  onAutoplayBlocked,
   onToggleMute,
   onOpenComments,
 }: {
@@ -64,6 +66,8 @@ function ReelSlide({
   isActive: boolean;
   shouldMountVideo: boolean;
   muted: boolean;
+  autoplayBlocked: boolean;
+  onAutoplayBlocked: () => void;
   onToggleMute: () => void;
   onOpenComments: (post: SerializedPost) => void;
 }) {
@@ -103,11 +107,25 @@ function ReelSlide({
     const vid = videoRef.current;
     if (!vid) return;
     if (isActive && !paused) {
-      vid.muted = muted;
+      const effectiveMuted = muted || autoplayBlocked;
+      vid.muted = effectiveMuted;
       vid.playbackRate = fastForward ? 2 : 1;
-      vid.play().catch(() => {
-        setPaused(true);
-      });
+      const playPromise = vid.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch((err: unknown) => {
+          // Match Social-Node reels.js: if browser blocks unmuted autoplay, retry muted and show single "Tap to unmute" pill
+          const errName = err instanceof Error ? err.name : '';
+          if (!effectiveMuted && errName === 'NotAllowedError') {
+            onAutoplayBlocked();
+            vid.muted = true;
+            vid.play().catch(() => {
+              setPaused(true);
+            });
+          } else {
+            setPaused(true);
+          }
+        });
+      }
     } else {
       vid.pause();
       if (!isActive) {
@@ -117,13 +135,13 @@ function ReelSlide({
         setPaused(false);
       }
     }
-  }, [isActive, paused, muted, fastForward]);
+  }, [isActive, paused, muted, autoplayBlocked, fastForward, onAutoplayBlocked]);
 
   useEffect(() => {
     const vid = videoRef.current;
     if (!vid) return;
-    vid.muted = muted;
-  }, [muted]);
+    vid.muted = muted || autoplayBlocked;
+  }, [muted, autoplayBlocked]);
 
   async function triggerLike(forceLike = false) {
     if (!user) {
@@ -257,7 +275,7 @@ function ReelSlide({
             poster={posterSrc}
             playsInline
             loop
-            muted={muted}
+            muted={muted || autoplayBlocked}
             preload={isActive ? 'auto' : 'metadata'}
             onPlaying={() => setPlaying(true)}
             onTimeUpdate={(e) => {
@@ -316,15 +334,17 @@ function ReelSlide({
           <Heart className="size-24 fill-white text-white drop-shadow-lg" />
         </div>
 
-        {/* Mute button — top-right on mobile, top-left on desktop (exact Social-Node placement) */}
-        <button
-          type="button"
-          onClick={onToggleMute}
-          aria-label={muted ? 'Unmute' : 'Mute'}
-          className="absolute right-3 top-[calc(env(safe-area-inset-top)+3.75rem)] z-20 flex size-10 items-center justify-center rounded-full bg-black/35 text-white transition-colors hover:bg-black/55 cursor-pointer lg:left-3 lg:right-auto lg:top-3"
-        >
-          {muted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
-        </button>
+        {/* Single Mute button — hidden while the centered "Tap to unmute" pill is visible to avoid duplicate controls */}
+        {!autoplayBlocked && (
+          <button
+            type="button"
+            onClick={onToggleMute}
+            aria-label={muted ? 'Unmute' : 'Mute'}
+            className="absolute right-3 top-[calc(env(safe-area-inset-top)+3.75rem)] z-20 flex size-10 items-center justify-center rounded-full bg-black/35 text-white transition-colors hover:bg-black/55 cursor-pointer lg:left-3 lg:right-auto lg:top-3"
+          >
+            {muted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
+          </button>
+        )}
 
         {/* Bottom gradient + Author & Caption details */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-56 bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
@@ -470,8 +490,29 @@ export default function ReelsPage() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [muted, setMuted] = useState(true);
-  const [showUnmuteHint, setShowUnmuteHint] = useState(true);
+  const [muted, setMuted] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.sessionStorage.getItem('reels_muted') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+
+  const setMutedPersist = useCallback((nextMuted: boolean) => {
+    setMuted(nextMuted);
+    setAutoplayBlocked(false);
+    try {
+      window.sessionStorage.setItem('reels_muted', nextMuted ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handleAutoplayBlocked = useCallback(() => {
+    setAutoplayBlocked(true);
+  }, []);
 
   // Slide-out / Bottom-sheet Comments Panel matching Social-Node #reels-comments
   const [commentsPost, setCommentsPost] = useState<SerializedPost | null>(null);
@@ -567,13 +608,12 @@ export default function ReelsPage() {
         e.preventDefault();
         scrollToIndex(activeIndex - 1);
       } else if (e.key.toLowerCase() === 'm') {
-        setMuted((m) => !m);
-        setShowUnmuteHint(false);
+        setMutedPersist(!(muted || autoplayBlocked));
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeIndex, scrollToIndex]);
+  }, [activeIndex, scrollToIndex, muted, autoplayBlocked, setMutedPersist]);
 
   const openCommentsFor = useCallback(async (post: SerializedPost) => {
     setCommentsPost(post);
@@ -767,24 +807,20 @@ export default function ReelsPage() {
                       isActive={activeIndex === idx}
                       shouldMountVideo={Math.abs(activeIndex - idx) <= 1}
                       muted={muted}
-                      onToggleMute={() => {
-                        setMuted((m) => !m);
-                        setShowUnmuteHint(false);
-                      }}
+                      autoplayBlocked={autoplayBlocked}
+                      onAutoplayBlocked={handleAutoplayBlocked}
+                      onToggleMute={() => setMutedPersist(!(muted || autoplayBlocked))}
                       onOpenComments={(p) => void openCommentsFor(p)}
                     />
                   </div>
                 ))}
               </div>
 
-              {/* Floating "Tap to unmute" pill */}
-              {muted && showUnmuteHint && (
+              {/* Single floating "Tap to unmute" pill — only appears when browser blocks unmuted autoplay (exact Social-Node reels.js behavior) */}
+              {autoplayBlocked && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setMuted(false);
-                    setShowUnmuteHint(false);
-                  }}
+                  onClick={() => setMutedPersist(false)}
                   className="absolute left-1/2 top-[calc(env(safe-area-inset-top)+4rem)] z-30 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/60 px-4 py-2 text-par-s font-semibold text-white backdrop-blur-xs hover:bg-black/75 cursor-pointer lg:top-6"
                 >
                   <VolumeX className="size-4" />

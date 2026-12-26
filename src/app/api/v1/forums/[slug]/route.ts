@@ -141,6 +141,45 @@ export async function POST(
   }
 }
 
+const patchThreadSchema = z.object({
+  title: z.string().trim().min(5).max(200).optional(),
+  category: z.string().trim().max(60).optional(),
+  content: z.string().trim().min(10).max(20000).optional(),
+  tags: z.array(z.string().trim().max(30)).max(8).optional(),
+});
+
+export async function PATCH(
+  req: NextRequest,
+  context: { params: Promise<{ slug: string }> }
+) {
+  try {
+    const { user } = await requireAuth(req);
+    await connectDB();
+    const { slug } = await context.params;
+    const body = patchThreadSchema.parse(await req.json());
+
+    const thread = await ForumThread.findOne({ slug: slug.toLowerCase() });
+    if (!thread) throw new NotFoundError('Thread not found.');
+
+    const isAllowed =
+      String(thread.authorId) === String(user._id) ||
+      user.role === UserRole.ROOT ||
+      user.role === UserRole.ADMIN;
+    if (!isAllowed) throw new ForbiddenError('Cannot edit this thread.');
+
+    if (body.title !== undefined) thread.title = body.title;
+    if (body.category !== undefined) thread.category = body.category;
+    if (body.content !== undefined) thread.content = body.content;
+    if (body.tags !== undefined) {
+      thread.tags = body.tags.map((t) => t.replace(/^#/, '').toLowerCase()).filter(Boolean);
+    }
+    await thread.save();
+    return apiSuccess({ id: String(thread._id), slug: thread.slug, updated: true });
+  } catch (err) {
+    return apiError(err);
+  }
+}
+
 export async function DELETE(
   req: NextRequest,
   context: { params: Promise<{ slug: string }> }

@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  ArrowLeft,
   EyeOff,
   Globe,
   ImagePlus,
@@ -415,9 +414,9 @@ export default function GroupsDirectoryPage() {
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-3 text-cap-l text-lab-sc">
                         <span className="inline-flex items-center gap-1">
                           <Users className="h-3.5 w-3.5" />
-                          {group.membersCount.toLocaleString()} members
+                          {Number(group.membersCount || 0).toLocaleString()} members
                         </span>
-                        <span>{group.postsCount.toLocaleString()} posts</span>
+                        <span>{Number(group.postsCount || 0).toLocaleString()} posts</span>
                       </div>
                     </div>
                   </div>

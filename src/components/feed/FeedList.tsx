@@ -60,6 +60,82 @@ function writeFeedCache(key: string, entry: FeedCacheEntry): void {
   }
 }
 
+export function removePostFromAllFeedCaches(postId: string): void {
+  if (!postId) return;
+  for (const [key, entry] of feedPostsCache.entries()) {
+    const filtered = entry.posts.filter((p) => p.id !== postId && p._id !== postId);
+    if (filtered.length !== entry.posts.length) {
+      feedPostsCache.set(key, { ...entry, posts: filtered });
+    }
+  }
+  if (typeof window === 'undefined') return;
+  try {
+    const keysToUpdate: string[] = [];
+    for (let i = 0; i < window.sessionStorage.length; i++) {
+      const k = window.sessionStorage.key(i);
+      if (k && k.startsWith(FEED_STORAGE_PREFIX)) keysToUpdate.push(k);
+    }
+    for (const storageKey of keysToUpdate) {
+      const raw = window.sessionStorage.getItem(storageKey);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as FeedCacheEntry;
+      if (parsed && Array.isArray(parsed.posts)) {
+        const filtered = parsed.posts.filter((p) => p.id !== postId && p._id !== postId);
+        if (filtered.length !== parsed.posts.length) {
+          window.sessionStorage.setItem(storageKey, JSON.stringify({ ...parsed, posts: filtered }));
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function updatePostInAllFeedCaches(postId: string, patch: Partial<SerializedPost>): void {
+  if (!postId) return;
+  for (const [key, entry] of feedPostsCache.entries()) {
+    let changed = false;
+    const updated = entry.posts.map((p) => {
+      if (p.id === postId || p._id === postId) {
+        changed = true;
+        return { ...p, ...patch };
+      }
+      return p;
+    });
+    if (changed) {
+      feedPostsCache.set(key, { ...entry, posts: updated });
+    }
+  }
+  if (typeof window === 'undefined') return;
+  try {
+    const keysToUpdate: string[] = [];
+    for (let i = 0; i < window.sessionStorage.length; i++) {
+      const k = window.sessionStorage.key(i);
+      if (k && k.startsWith(FEED_STORAGE_PREFIX)) keysToUpdate.push(k);
+    }
+    for (const storageKey of keysToUpdate) {
+      const raw = window.sessionStorage.getItem(storageKey);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as FeedCacheEntry;
+      if (parsed && Array.isArray(parsed.posts)) {
+        let changed = false;
+        const updated = parsed.posts.map((p) => {
+          if (p.id === postId || p._id === postId) {
+            changed = true;
+            return { ...p, ...patch };
+          }
+          return p;
+        });
+        if (changed) {
+          window.sessionStorage.setItem(storageKey, JSON.stringify({ ...parsed, posts: updated }));
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 /**
  * Merges incoming feed posts with existing in-memory posts so that:
  * 1. Already-decoded media arrays and quotePostId media are preserved if a transient response omits them.
@@ -285,8 +361,13 @@ export function FeedList({
         }
         if (data.eventType === 'post_created') {
           setHasNewPosts(true);
-        } else if (data.eventType === 'post_deleted' && data.postId) {
-          setPosts((prev) => prev.filter((p) => p.id !== String(data.postId)));
+        } else if (
+          (data.eventType === 'post_deleted' || data.eventType === 'post:deleted') &&
+          data.postId
+        ) {
+          const pid = String(data.postId);
+          removePostFromAllFeedCaches(pid);
+          setPosts((prev) => prev.filter((p) => p.id !== pid && p._id !== pid));
         }
       },
       () => {
@@ -382,7 +463,16 @@ export function FeedList({
             >
               <PostCard
                 post={post}
-                onDeleted={(id) => setPosts((prev) => prev.filter((p) => p.id !== id))}
+                onDeleted={(id) => {
+                  removePostFromAllFeedCaches(id);
+                  setPosts((prev) => prev.filter((p) => p.id !== id && p._id !== id));
+                }}
+                onUpdated={(id, patch) => {
+                  updatePostInAllFeedCaches(id, patch);
+                  setPosts((prev) =>
+                    prev.map((p) => (p.id === id || p._id === id ? { ...p, ...patch } : p))
+                  );
+                }}
                 onQuote={(target) => setQuotePost(target)}
               />
               {adSlotSet?.has(idx) && <FeedAdCard slotIndex={idx} />}

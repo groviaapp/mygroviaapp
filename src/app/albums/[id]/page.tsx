@@ -3,13 +3,17 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, ImagePlus, Images, Trash2, X } from 'lucide-react';
+import { ImagePlus, Images, Pencil, Trash2, X } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { BackButton } from '@/components/ui/back-button';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Input } from '@/components/ui/input';
+import { Modal } from '@/components/ui/modal';
+import { Select } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/providers/ToastProvider';
 import { apiFetch, uploadFileToR2 } from '@/lib/api-client';
 import { resolveMediaUrl } from '@/lib/media-url';
@@ -109,6 +113,43 @@ export default function AlbumDetailPage() {
     }
   }
 
+  const [editOpen, setEditOpen] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [editPrivacy, setEditPrivacy] = useState<'public' | 'followers' | 'only_me'>('public');
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  function openEditAlbum() {
+    if (!data) return;
+    setEditTitle(data.album.title);
+    setEditDescription(data.album.description || '');
+    setEditPrivacy(data.album.privacy);
+    setEditOpen(true);
+  }
+
+  async function handleSaveAlbum(e: React.FormEvent) {
+    e.preventDefault();
+    if (!data) return;
+    setSavingEdit(true);
+    try {
+      await apiFetch(`/albums/${data.album.id}`, {
+        method: 'PATCH',
+        json: {
+          title: editTitle.trim(),
+          description: editDescription.trim(),
+          privacy: editPrivacy,
+        },
+      });
+      success('Album updated');
+      setEditOpen(false);
+      await loadAlbum();
+    } catch (err) {
+      error('Could not update album', err instanceof Error ? err.message : undefined);
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
   async function handleDeleteAlbum() {
     if (!data || !window.confirm(`Delete "${data.album.title}" permanently?`)) return;
     setDeleting(true);
@@ -158,6 +199,14 @@ export default function AlbumDetailPage() {
                 >
                   <ImagePlus className="h-4 w-4" />
                   <span className="hidden sm:inline">Add Photos</span>
+                </Button>
+                <Button
+                  size="icon"
+                  variant="secondary"
+                  onClick={openEditAlbum}
+                  aria-label="Edit album"
+                >
+                  <Pencil className="h-4 w-4" />
                 </Button>
                 <Button
                   size="icon"
@@ -299,6 +348,39 @@ export default function AlbumDetailPage() {
           />
         </div>
       )}
+      <Modal open={editOpen} onClose={() => setEditOpen(false)} title="Edit Album">
+        <form onSubmit={handleSaveAlbum} className="space-y-4">
+          <Input
+            label="Album title"
+            value={editTitle}
+            onChange={(e) => setEditTitle(e.target.value)}
+            required
+            maxLength={140}
+          />
+          <Select
+            label="Privacy"
+            value={editPrivacy}
+            onChange={(e) => setEditPrivacy(e.target.value as 'public' | 'followers' | 'only_me')}
+          >
+            <option value="public">Public</option>
+            <option value="followers">Followers only</option>
+            <option value="only_me">Only me</option>
+          </Select>
+          <Textarea
+            label="Description"
+            value={editDescription}
+            onChange={(e) => setEditDescription(e.target.value)}
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setEditOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" loading={savingEdit}>
+              Save changes
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </AppShell>
   );
 }

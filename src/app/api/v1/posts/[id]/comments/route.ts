@@ -265,6 +265,50 @@ export async function POST(
   }
 }
 
+const editCommentSchema = z.object({
+  commentId: z.string().min(1),
+  content: z.string().trim().min(1).max(2000),
+});
+
+export async function PATCH(req: NextRequest) {
+  try {
+    await connectDB();
+    const { user } = await requireAuth(req);
+    const body = editCommentSchema.parse(await req.json());
+    if (!Types.ObjectId.isValid(body.commentId)) {
+      throw new NotFoundError('Comment not found.');
+    }
+
+    const comment = await Comment.findById(body.commentId);
+    if (!comment) throw new NotFoundError('Comment not found.');
+
+    const isAllowed =
+      String(comment.userId) === String(user._id) ||
+      user.role === UserRole.ROOT ||
+      user.role === UserRole.ADMIN;
+    if (!isAllowed) throw new ForbiddenError('Cannot edit this comment.');
+
+    const ip = await getClientIp(req);
+    const censor = await enforceCensorForUser({
+      text: body.content,
+      userId: String(user._id),
+      email: user.email,
+      ipAddress: ip,
+    });
+
+    comment.content = censor.cleanText;
+    await comment.save();
+
+    publishPostRealtimeEvent(String(comment.postId), 'comment_updated', {
+      commentId: String(comment._id),
+    });
+
+    return apiSuccess({ id: String(comment._id), content: comment.content, updated: true });
+  } catch (err) {
+    return apiError(err);
+  }
+}
+
 export async function DELETE(req: NextRequest) {
   try {
     const { user } = await requireAuth(req);

@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
-  ArrowLeft,
   Check,
   EyeOff,
   Globe,
@@ -12,6 +11,7 @@ import {
   Lock,
   MapPin,
   MessageCircle,
+  Pencil,
   Send,
   Trash2,
   Users,
@@ -24,7 +24,11 @@ import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Input } from '@/components/ui/input';
+import { Modal } from '@/components/ui/modal';
+import { Select } from '@/components/ui/select';
 import { Tabs } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
 import { useApp } from '@/components/providers/AppContext';
 import { useToast } from '@/components/providers/ToastProvider';
 import { apiFetch, uploadFileToR2 } from '@/lib/api-client';
@@ -82,6 +86,15 @@ export default function GroupDetailPage() {
   const [activeTab, setActiveTab] = useState<'feed' | 'members' | 'requests' | 'about'>('feed');
   const [actionBusy, setActionBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  // Edit group modal
+  const [editOpen, setEditOpen] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editCategory, setEditCategory] = useState('General');
+  const [editPrivacy, setEditPrivacy] = useState<'public' | 'closed' | 'secret'>('public');
+  const [editDescription, setEditDescription] = useState('');
+  const [editLocation, setEditLocation] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
 
   // Member composer
   const [postText, setPostText] = useState('');
@@ -195,6 +208,41 @@ export default function GroupDetailPage() {
     }
   }
 
+  function openEditGroup() {
+    if (!data) return;
+    setEditName(data.group.name);
+    setEditCategory(data.group.category || 'General');
+    setEditPrivacy(data.group.privacy);
+    setEditDescription(data.group.description || '');
+    setEditLocation(data.group.location || '');
+    setEditOpen(true);
+  }
+
+  async function handleSaveGroup(e: React.FormEvent) {
+    e.preventDefault();
+    if (!data) return;
+    setSavingEdit(true);
+    try {
+      await apiFetch(`/groups/${encodeURIComponent(data.group.slug)}`, {
+        method: 'PATCH',
+        json: {
+          name: editName.trim(),
+          category: editCategory,
+          privacy: editPrivacy,
+          description: editDescription.trim(),
+          location: editLocation.trim(),
+        },
+      });
+      success('Group updated');
+      setEditOpen(false);
+      await loadGroup();
+    } catch (err) {
+      error('Could not update group', err instanceof Error ? err.message : undefined);
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
   async function handleDeleteGroup() {
     if (!data || !window.confirm(`Delete "${data.group.name}" permanently?`)) return;
     setDeleting(true);
@@ -236,16 +284,28 @@ export default function GroupDetailPage() {
                 )}
               </div>
             </div>
-            {group?.isOwner && (
-              <Button
-                size="icon"
-                variant="danger"
-                loading={deleting}
-                onClick={handleDeleteGroup}
-                aria-label="Delete group"
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
+            {group?.isAdmin && (
+              <div className="flex items-center gap-1.5">
+                <Button
+                  size="icon"
+                  variant="secondary"
+                  onClick={openEditGroup}
+                  aria-label="Edit group"
+                >
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                {group.isOwner && (
+                  <Button
+                    size="icon"
+                    variant="danger"
+                    loading={deleting}
+                    onClick={handleDeleteGroup}
+                    aria-label="Delete group"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -605,6 +665,55 @@ export default function GroupDetailPage() {
           </div>
         )}
       </div>
+
+      <Modal open={editOpen} onClose={() => setEditOpen(false)} title="Edit Group">
+        <form onSubmit={handleSaveGroup} className="space-y-4">
+          <Input
+            label="Group name"
+            value={editName}
+            onChange={(e) => setEditName(e.target.value)}
+            required
+            maxLength={140}
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input
+              label="Category"
+              value={editCategory}
+              onChange={(e) => setEditCategory(e.target.value)}
+              maxLength={60}
+            />
+            <Select
+              label="Privacy"
+              value={editPrivacy}
+              onChange={(e) => setEditPrivacy(e.target.value as 'public' | 'closed' | 'secret')}
+            >
+              <option value="public">Public</option>
+              <option value="closed">Private</option>
+              <option value="secret">Secret</option>
+            </Select>
+          </div>
+          <Textarea
+            label="Description"
+            value={editDescription}
+            onChange={(e) => setEditDescription(e.target.value)}
+            maxLength={2000}
+          />
+          <Input
+            label="Location"
+            value={editLocation}
+            onChange={(e) => setEditLocation(e.target.value)}
+            maxLength={140}
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setEditOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" loading={savingEdit}>
+              Save changes
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </AppShell>
   );
 }

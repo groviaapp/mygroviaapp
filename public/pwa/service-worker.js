@@ -1,4 +1,4 @@
-const CACHE_NAME = 'grovia-pwa-v8';
+const CACHE_NAME = 'grovia-pwa-v9';
 const MEDIA_CACHE_NAME = 'weto-media-cache-v1';
 const PRECACHE_ASSETS = [
   '/pwa/manifest.json',

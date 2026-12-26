@@ -247,6 +247,55 @@ export async function POST(
   }
 }
 
+const patchGroupSchema = z.object({
+  name: z.string().trim().min(3).max(140).optional(),
+  category: z.string().trim().min(1).max(60).optional(),
+  description: z.string().trim().max(2000).optional(),
+  privacy: z.enum(['public', 'closed', 'secret']).optional(),
+  location: z.string().trim().max(140).optional(),
+  avatar: z.string().trim().optional(),
+  cover: z.string().trim().optional(),
+});
+
+export async function PATCH(
+  req: NextRequest,
+  context: { params: Promise<{ slug: string }> }
+) {
+  try {
+    const { user } = await requireAuth(req);
+    await connectDB();
+    const { slug } = await context.params;
+    const body = patchGroupSchema.parse(await req.json());
+
+    const group = await CommunityGroup.findOne({ slug: slug.toLowerCase(), status: 'active' });
+    if (!group) throw new NotFoundError('Group not found.');
+
+    const myMembership = await CommunityGroupMember.findOne({
+      groupId: group._id,
+      userId: user._id,
+    }).lean();
+    const isAllowed =
+      String(group.ownerId) === String(user._id) ||
+      myMembership?.role === 'admin' ||
+      user.role === UserRole.ROOT ||
+      user.role === UserRole.ADMIN;
+    if (!isAllowed) throw new ForbiddenError('Only group admins can edit this group.');
+
+    if (body.name !== undefined) group.name = body.name;
+    if (body.category !== undefined) group.category = body.category;
+    if (body.description !== undefined) group.description = body.description;
+    if (body.privacy !== undefined) group.privacy = body.privacy;
+    if (body.location !== undefined) group.location = body.location;
+    if (body.avatar !== undefined) group.avatar = body.avatar;
+    if (body.cover !== undefined) group.cover = body.cover;
+
+    await group.save();
+    return apiSuccess({ id: String(group._id), slug: group.slug, updated: true });
+  } catch (err) {
+    return apiError(err);
+  }
+}
+
 export async function DELETE(
   req: NextRequest,
   context: { params: Promise<{ slug: string }> }

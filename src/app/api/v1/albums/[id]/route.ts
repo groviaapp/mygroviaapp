@@ -127,6 +127,8 @@ export async function POST(
   }
 }
 
+export const PATCH = POST;
+
 export async function DELETE(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }

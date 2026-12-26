@@ -4,10 +4,11 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { ArrowLeft, CornerDownRight, Languages, Send, Trash2 } from 'lucide-react';
+import { ArrowLeft, CornerDownRight, Languages, Pencil, Send, Trash2 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { BackButton } from '@/components/ui/back-button';
 import { PostCard, SerializedPost } from '@/components/feed/PostCard';
+import { removePostFromAllFeedCaches, updatePostInAllFeedCaches } from '@/components/feed/FeedList';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { FeedAdCard } from '@/components/ads/FeedAdCard';
@@ -55,6 +56,9 @@ export default function PublicationDetailPage() {
   const [submitting, setSubmitting] = useState(false);
   const [commentTranslations, setCommentTranslations] = useState<Record<string, string | null>>({});
   const [translatingCommentId, setTranslatingCommentId] = useState<string | null>(null);
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editingCommentText, setEditingCommentText] = useState('');
+  const [savingCommentEdit, setSavingCommentEdit] = useState(false);
 
   const loadData = useCallback(
     async (silent = false) => {
@@ -197,6 +201,28 @@ export default function PublicationDetailPage() {
     }
   }
 
+  async function handleSaveCommentEdit(commentId: string) {
+    if (!editingCommentText.trim() || savingCommentEdit) return;
+    setSavingCommentEdit(true);
+    try {
+      const res = await apiFetch<{ content: string }>(`/posts/${params.hashId}/comments`, {
+        method: 'PATCH',
+        json: { commentId, content: editingCommentText.trim() },
+      });
+      setComments((prev) =>
+        prev.map((c) => (c.id === commentId ? { ...c, content: res.content || editingCommentText.trim() } : c))
+      );
+      setEditingCommentId(null);
+      setEditingCommentText('');
+      success('Comment updated');
+      void loadData(true);
+    } catch (err) {
+      error('Could not update comment', err instanceof Error ? err.message : undefined);
+    } finally {
+      setSavingCommentEdit(false);
+    }
+  }
+
   async function handleDeleteComment(commentId: string) {
     try {
       await apiFetch(`/posts/${params.hashId}/comments?commentId=${commentId}`, {
@@ -282,7 +308,18 @@ export default function PublicationDetailPage() {
         <div className="p-8 text-center text-lab-sc">Publication not found or removed.</div>
       ) : (
         <>
-          <PostCard post={post} isDetailView />
+          <PostCard
+            post={post}
+            isDetailView
+            onDeleted={(deletedId) => {
+              removePostFromAllFeedCaches(deletedId);
+              router.replace('/');
+            }}
+            onUpdated={(updatedId, patch) => {
+              updatePostInAllFeedCaches(updatedId, patch);
+              setPost((prev) => (prev ? { ...prev, ...patch } : prev));
+            }}
+          />
 
           {/* Comment Composer */}
           {user && (
@@ -352,20 +389,72 @@ export default function PublicationDetailPage() {
                               · {formatRelativeTime(c.createdAt, locale)}
                             </span>
                           </div>
-                          {canDeleteC && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteComment(c.id)}
-                              className="text-lab-tr hover:text-red-900 p-1 cursor-pointer"
-                              aria-label="Delete comment"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
+                          <div className="flex items-center gap-1">
+                            {Boolean(
+                              user &&
+                                (String(c.author?._id) === user.id ||
+                                  String(c.author?.id) === user.id)
+                            ) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCommentId(c.id);
+                                  setEditingCommentText(c.content);
+                                }}
+                                className="text-lab-tr hover:text-lab-pr p-1 cursor-pointer"
+                                aria-label="Edit comment"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {canDeleteC && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteComment(c.id)}
+                                className="text-lab-tr hover:text-red-900 p-1 cursor-pointer"
+                                aria-label="Delete comment"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </div>
-                        <p className="text-par-n text-lab-pr mt-1 whitespace-pre-wrap">
-                          {commentTranslations[c.id] || c.content}
-                        </p>
+                        {editingCommentId === c.id ? (
+                          <div className="mt-2 space-y-2">
+                            <input
+                              type="text"
+                              value={editingCommentText}
+                              onChange={(e) => setEditingCommentText(e.target.value)}
+                              className="w-full h-9 rounded-xl bg-input-pr border border-bord-pr px-3 text-par-s text-lab-pr outline-hidden"
+                            />
+                            <div className="flex items-center gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="primary"
+                                loading={savingCommentEdit}
+                                onClick={() => void handleSaveCommentEdit(c.id)}
+                              >
+                                Save
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => {
+                                  setEditingCommentId(null);
+                                  setEditingCommentText('');
+                                }}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="text-par-n text-lab-pr mt-1 whitespace-pre-wrap">
+                            {commentTranslations[c.id] || c.content}
+                          </p>
+                        )}
                         {commentTranslations[c.id] && (
                           <p className="text-[11px] text-lab-tr mt-0.5">
                             Translated to {(locale || 'en').toUpperCase()}

@@ -846,20 +846,21 @@ export async function deleteMediaRecord(mediaId: string) {
 
   if (media.storageProvider === 'r2' && isR2Configured()) {
     await Promise.all([
-      deleteR2Object(media.r2Key).catch(() => { }),
+      media.r2Key ? deleteR2Object(media.r2Key).catch(() => { }) : Promise.resolve(),
       media.thumbnailR2Key ? deleteR2Object(media.thumbnailR2Key).catch(() => { }) : Promise.resolve(),
     ]);
   }
 
+  const totalBytes = Number(media.sizeBytes || 0) + Number(media.thumbnailSizeBytes || 0);
   await DataStat.updateOne(
-    { mediaType: media.type, storageProvider: media.storageProvider },
+    { mediaType: media.type, storageProvider: media.storageProvider || 'r2' },
     {
       $inc: {
-        contentSizeBytes: -(media.sizeBytes + media.thumbnailSizeBytes),
+        contentSizeBytes: Number.isFinite(totalBytes) && totalBytes > 0 ? -totalBytes : 0,
         contentItems: -1,
       },
     }
-  );
+  ).catch((err) => logger.warn({ err, mediaId }, 'DataStat decrement failed during media deletion'));
 
   await Media.deleteOne({ _id: media._id });
 }

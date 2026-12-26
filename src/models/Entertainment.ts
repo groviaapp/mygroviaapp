@@ -155,18 +155,36 @@ export interface ILiveStreamMessage {
   createdAt: Date;
 }
 
+export interface ILiveStreamViewer {
+  peerId: string;
+  name: string;
+  lastSeenAt: Date;
+}
+
+export interface ILiveStreamSignal {
+  _id?: Types.ObjectId;
+  fromId: string;
+  toId: string;
+  kind: 'viewer_join' | 'offer' | 'answer' | 'ice';
+  payload?: unknown;
+  createdAt: Date;
+}
+
 export interface ILiveStreamDocument extends Document {
   _id: Types.ObjectId;
   hostId: Types.ObjectId;
   title: string;
   category: string;
   description: string;
+  mode: 'camera' | 'audio' | 'url';
   streamUrl: string;
   thumbnailUrl: string;
   status: 'live' | 'ended';
   viewersCount: number;
   tipsTotal: number;
   currency: string;
+  activeViewers: ILiveStreamViewer[];
+  signals: ILiveStreamSignal[];
   messages: ILiveStreamMessage[];
   startedAt: Date;
   endedAt?: Date | null;
@@ -179,12 +197,40 @@ const LiveStreamSchema = new Schema<ILiveStreamDocument>(
     title: { type: String, required: true, trim: true, maxlength: 160 },
     category: { type: String, default: 'Just Chatting', index: true },
     description: { type: String, default: '', maxlength: 1000 },
+    mode: { type: String, enum: ['camera', 'audio', 'url'], default: 'camera' },
     streamUrl: { type: String, default: '' },
     thumbnailUrl: { type: String, default: '/assets/covers/default-cover.png' },
     status: { type: String, enum: ['live', 'ended'], default: 'live', index: true },
     viewersCount: { type: Number, default: 1, min: 0 },
     tipsTotal: { type: Number, default: 0, min: 0 },
     currency: { type: String, default: 'NGN' },
+    activeViewers: {
+      type: [
+        {
+          peerId: { type: String, required: true },
+          name: { type: String, default: 'Viewer' },
+          lastSeenAt: { type: Date, default: () => new Date() },
+        },
+      ],
+      default: [],
+      _id: false,
+    },
+    signals: {
+      type: [
+        {
+          fromId: { type: String, required: true },
+          toId: { type: String, required: true },
+          kind: {
+            type: String,
+            enum: ['viewer_join', 'offer', 'answer', 'ice'],
+            required: true,
+          },
+          payload: { type: Schema.Types.Mixed, default: null },
+          createdAt: { type: Date, default: () => new Date() },
+        },
+      ],
+      default: [],
+    },
     messages: {
       type: [
         {

@@ -4,12 +4,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
-  ArrowLeft,
   BookOpen,
   Clock,
   Eye,
   Heart,
   MessageCircle,
+  Pencil,
   Send,
   Trash2,
 } from 'lucide-react';
@@ -19,6 +19,9 @@ import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Input } from '@/components/ui/input';
+import { Modal } from '@/components/ui/modal';
+import { Textarea } from '@/components/ui/textarea';
 import { useApp } from '@/components/providers/AppContext';
 import { useToast } from '@/components/providers/ToastProvider';
 import { apiFetch } from '@/lib/api-client';
@@ -138,6 +141,43 @@ export default function BlogDetailPage() {
     }
   }
 
+  const [editOpen, setEditOpen] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editCategory, setEditCategory] = useState('');
+  const [editContent, setEditContent] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  function openEditArticle() {
+    if (!data) return;
+    setEditTitle(data.article.title);
+    setEditCategory(data.article.category || 'General');
+    setEditContent(data.article.content);
+    setEditOpen(true);
+  }
+
+  async function handleSaveArticle(e: React.FormEvent) {
+    e.preventDefault();
+    if (!data) return;
+    setSavingEdit(true);
+    try {
+      await apiFetch(`/blogs/${encodeURIComponent(data.article.slug)}`, {
+        method: 'PATCH',
+        json: {
+          title: editTitle.trim(),
+          category: editCategory.trim() || 'General',
+          content: editContent.trim(),
+        },
+      });
+      success('Article updated');
+      setEditOpen(false);
+      await loadArticle();
+    } catch (err) {
+      error('Could not update article', err instanceof Error ? err.message : undefined);
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
   async function handleDelete() {
     if (!data || !window.confirm('Delete this article permanently?')) return;
     setDeleting(true);
@@ -161,9 +201,14 @@ export default function BlogDetailPage() {
               <h1 className="text-title-3 font-bold text-lab-pr truncate">Article</h1>
             </div>
             {data?.article.isAuthor && (
-              <Button size="icon" variant="danger" loading={deleting} onClick={handleDelete} aria-label="Delete article">
-                <Trash2 className="h-4 w-4" />
-              </Button>
+              <div className="flex items-center gap-1.5">
+                <Button size="icon" variant="secondary" onClick={openEditArticle} aria-label="Edit article">
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button size="icon" variant="danger" loading={deleting} onClick={handleDelete} aria-label="Delete article">
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
             )}
           </div>
         </div>
@@ -321,6 +366,39 @@ export default function BlogDetailPage() {
           </article>
         )}
       </div>
+
+      <Modal open={editOpen} onClose={() => setEditOpen(false)} title="Edit Article" maxWidthClass="max-w-xl">
+        <form onSubmit={handleSaveArticle} className="space-y-4">
+          <Input
+            label="Title"
+            value={editTitle}
+            onChange={(e) => setEditTitle(e.target.value)}
+            required
+            maxLength={200}
+          />
+          <Input
+            label="Category"
+            value={editCategory}
+            onChange={(e) => setEditCategory(e.target.value)}
+            maxLength={60}
+          />
+          <Textarea
+            label="Article content"
+            value={editContent}
+            onChange={(e) => setEditContent(e.target.value)}
+            rows={8}
+            required
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setEditOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" loading={savingEdit}>
+              Save changes
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </AppShell>
   );
 }

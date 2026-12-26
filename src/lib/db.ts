@@ -2,6 +2,7 @@ import dns from 'dns';
 import mongoose, { ClientSession, ConnectOptions } from 'mongoose';
 import { getServerEnv } from './env';
 import { logger } from './logger';
+import '@/models';
 
 const PUBLIC_DNS_SERVERS = ['8.8.8.8', '1.1.1.1'];
 
