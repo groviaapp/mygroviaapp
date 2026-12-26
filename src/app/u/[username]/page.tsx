@@ -41,6 +41,7 @@ import { FeedList } from '@/components/feed/FeedList';
 import { ReportModal } from '@/components/modals/ReportModal';
 import { ProfileEditModal } from '@/components/profile/ProfileEditModal';
 import { SupportCreatorModal } from '@/components/profile/SupportCreatorModal';
+import { ProfileAlbumsTab } from '@/components/profile/ProfileAlbumsTab';
 import { apiFetch } from '@/lib/api-client';
 import { COUNTRIES } from '@/data/world';
 import { useApp } from '@/components/providers/AppContext';
@@ -106,7 +107,7 @@ export default function UserProfilePage() {
   const cleanUsername = decodeURIComponent(params.username || '').replace(/^@/, '');
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'posts' | 'media' | 'info'>('posts');
+  const [activeTab, setActiveTab] = useState<'posts' | 'media' | 'albums' | 'info'>('posts');
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
@@ -1019,16 +1020,17 @@ export default function UserProfilePage() {
       </div>
 
       {/* =====================================================================
-       * PHP Profile Tabs (Posts · Media · Info) — 3-column ContentTabs grid
+       * Profile Tabs (Posts · Media · Albums · Info)
        * ===================================================================== */}
       <div className="sticky top-[calc(56px+env(safe-area-inset-top,0px))] md:top-14 bg-bg-pr/95 backdrop-blur-md z-20 border-b border-bord-pr">
         <Tabs
           variant="grid"
           value={activeTab}
-          onChange={(k) => setActiveTab(k as 'posts' | 'media' | 'info')}
+          onChange={(k) => setActiveTab(k as 'posts' | 'media' | 'albums' | 'info')}
           tabs={[
             { key: 'posts', label: 'Posts' },
             { key: 'media', label: 'Media' },
+            { key: 'albums', label: 'Albums' },
             { key: 'info', label: 'Info' },
           ]}
         />
@@ -1039,6 +1041,8 @@ export default function UserProfilePage() {
           <FeedList mode="user" username={profile.username} />
         ) : activeTab === 'media' ? (
           <FeedList mode="user_media" username={profile.username} />
+        ) : activeTab === 'albums' ? (
+          <ProfileAlbumsTab username={profile.username} isSelf={profile.viewerContext.isSelf} />
         ) : (
           /* PHP ProfileInfo.vue */
           <div className="p-4 space-y-5">

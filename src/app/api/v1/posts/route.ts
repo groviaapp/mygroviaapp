@@ -6,6 +6,8 @@ import { connectDB } from '@/lib/db';
 import { getClientIp, getOptionalAuth, requireAuth } from '@/lib/auth/session';
 import { apiError, apiSuccess, NotFoundError, ValidationError } from '@/lib/api-response';
 import { Bookmark, Post, Reaction } from '@/models/Post';
+import { HiddenPost, PostUnlock } from '@/models/RichMedia';
+import { CreatorSubscription } from '@/models/Finance';
 import { Media } from '@/models/Media';
 import { Follow, Mute } from '@/models/SocialGraph';
 import { User } from '@/models/User';
@@ -33,18 +35,60 @@ export async function GET(req: NextRequest) {
     const limit = Math.min(30, Math.max(1, Number(searchParams.get('limit') || 15)));
     const onsetRaw = searchParams.get('onset');
 
-    const [blockedIds, mutedIds] = authCtx
+    const [blockedIds, mutedIds, hiddenPostIds, followingIdsForViewer] = authCtx
       ? await Promise.all([
         getBlockedUserIdsFor(String(authCtx.user._id)),
         Mute.find({ muterId: authCtx.user._id }).distinct('mutedId'),
+        HiddenPost.find({ userId: authCtx.user._id }).distinct('postId'),
+        Follow.find({
+          followerId: authCtx.user._id,
+          status: FollowStatus.FOLLOWING,
+        }).distinct('followingId'),
       ])
-      : [[], []];
+      : [[], [], [], []];
     const hiddenAuthorIds = [...blockedIds, ...mutedIds];
+
+    // Opportunistically publish any due scheduled posts so schedules stay punctual even between cron ticks
+    const now = new Date();
+    const dueScheduled = await Post.find({
+      status: PostStatus.SCHEDULED,
+      scheduledAt: { $lte: now },
+    })
+      .select('_id userId')
+      .limit(20)
+      .lean();
+    if (dueScheduled.length > 0) {
+      await Post.updateMany(
+        { _id: { $in: dueScheduled.map((p) => p._id) }, status: PostStatus.SCHEDULED },
+        { $set: { status: PostStatus.ACTIVE, createdAt: now } }
+      );
+      for (const p of dueScheduled) {
+        await User.updateOne({ _id: p.userId }, { $inc: { publicationsCount: 1 } });
+      }
+    }
 
     const filter: Record<string, unknown> = {
       status: { $in: [PostStatus.ACTIVE, PostStatus.PUBLISHED] },
       ...(hiddenAuthorIds.length > 0 ? { userId: { $nin: hiddenAuthorIds } } : {}),
+      ...(hiddenPostIds.length > 0 ? { _id: { $nin: hiddenPostIds } } : {}),
     };
+
+    // Enforce audience visibility (public / followers / only_me)
+    const audienceClause: Record<string, unknown> = authCtx
+      ? {
+          $or: [
+            { audience: { $in: ['public', null] } },
+            { audience: { $exists: false } },
+            { userId: authCtx.user._id },
+            ...(followingIdsForViewer.length > 0
+              ? [{ audience: 'followers', userId: { $in: followingIdsForViewer } }]
+              : []),
+          ],
+        }
+      : {
+          $or: [{ audience: { $in: ['public', null] } }, { audience: { $exists: false } }],
+        };
+    filter.$and = [audienceClause];
 
     if (onsetRaw) {
       const onsetDate = new Date(onsetRaw);
@@ -105,6 +149,22 @@ export async function GET(req: NextRequest) {
           { gifUrl: { $exists: true, $nin: [null, ''] } },
         ];
       }
+    } else if (mode === 'watch' || mode === 'reels') {
+      const videoPostIds = await Media.distinct('targetId', {
+        targetType: 'post',
+        type: MediaType.VIDEO,
+      });
+      const videoOr: Record<string, unknown>[] = [{ type: PostType.VIDEO }];
+      if (mode === 'reels') {
+        videoOr.unshift({ isReel: true });
+      }
+      if (videoPostIds.length > 0) {
+        videoOr.push({ _id: { $in: videoPostIds } });
+      }
+      filter.$and = [
+        ...(Array.isArray(filter.$and) ? (filter.$and as Record<string, unknown>[]) : []),
+        { $or: videoOr },
+      ];
     } else if (mode === 'bookmarks' && authCtx) {
       const bms = await Bookmark.find({ userId: authCtx.user._id, targetType: 'post' })
         .sort({ createdAt: -1 })
@@ -169,6 +229,8 @@ export async function GET(req: NextRequest) {
         const discoveryFilter: Record<string, unknown> = {
           status: { $in: [PostStatus.ACTIVE, PostStatus.PUBLISHED] },
           ...(hiddenAuthorIds.length > 0 ? { userId: { $nin: hiddenAuthorIds } } : {}),
+          ...(hiddenPostIds.length > 0 ? { _id: { $nin: hiddenPostIds } } : {}),
+          $and: [audienceClause],
         };
         const extraPublic = await Post.find(discoveryFilter)
           .sort({ createdAt: -1 })
@@ -207,18 +269,22 @@ export async function GET(req: NextRequest) {
             quotesCount: -1,
             createdAt: -1,
           }
-          : mode === 'user'
-            ? { profilePinned: -1, createdAt: -1 }
-            : mode === 'user_media'
-              ? { createdAt: -1 }
-              : {
-                globalPinned: -1,
-                createdAt: -1,
-                commentsCount: -1,
-                bookmarksCount: -1,
-                viewsCount: -1,
-                quotesCount: -1,
-              };
+          : mode === 'reels'
+            ? { isReel: -1, createdAt: -1 }
+            : mode === 'watch'
+              ? { createdAt: -1, viewsCount: -1 }
+              : mode === 'user'
+                ? { profilePinned: -1, createdAt: -1 }
+                : mode === 'user_media'
+                  ? { createdAt: -1 }
+                  : {
+                    globalPinned: -1,
+                    createdAt: -1,
+                    commentsCount: -1,
+                    bookmarksCount: -1,
+                    viewsCount: -1,
+                    quotesCount: -1,
+                  };
 
       const rawPosts = await Post.find(filter)
         .sort(sortSpec)
@@ -254,7 +320,7 @@ export async function GET(req: NextRequest) {
       .filter((qid): qid is Types.ObjectId => Boolean(qid));
     const allMediaTargetIds = [...postIds, ...quotedPostIds];
 
-    const [mediaRows, userReactions, userBookmarks, userReposts] = await Promise.all([
+    const [mediaRows, userReactions, userBookmarks, userReposts, userUnlocks, userSubs] = await Promise.all([
       Media.find({ targetType: 'post', targetId: { $in: allMediaTargetIds } })
         .sort({ order: 1 })
         .lean(),
@@ -282,7 +348,27 @@ export async function GET(req: NextRequest) {
           .select('quotePostId')
           .lean()
         : [],
+      authCtx
+        ? PostUnlock.find({
+            userId: authCtx.user._id,
+            postId: { $in: postIds },
+          })
+            .select('postId')
+            .lean()
+        : [],
+      authCtx
+        ? CreatorSubscription.find({
+            subscriberId: authCtx.user._id,
+            status: 'active',
+            currentPeriodEnd: { $gt: new Date() },
+          })
+            .select('creatorId')
+            .lean()
+        : [],
     ]);
+
+    const unlockedPostSet = new Set(userUnlocks.map((u) => String(u.postId)));
+    const subscribedCreatorSet = new Set(userSubs.map((s) => String(s.creatorId)));
 
     const mediaMap = new Map<string, ReturnType<typeof serializeMedia>[]>();
     for (const m of mediaRows) {
@@ -345,17 +431,30 @@ export async function GET(req: NextRequest) {
           }
           : rawQuote;
 
+      const authorObj = p.userId as { _id?: unknown } | null;
+      const authorIdStr = String(authorObj?._id || p.userId || '');
+      const isAuthorViewer = Boolean(authCtx && String(authCtx.user._id) === authorIdStr);
+      const isPaidPost = Boolean((p as { isPaid?: boolean }).isPaid && Number((p as { price?: number }).price || 0) > 0);
+      const isSubOnly = Boolean((p as { subscribersOnly?: boolean }).subscribersOnly);
+      const hasPaidAccess = !isPaidPost || isAuthorViewer || unlockedPostSet.has(String(p._id));
+      const hasSubAccess = !isSubOnly || isAuthorViewer || subscribedCreatorSet.has(authorIdStr);
+      const viewerHasAccess = hasPaidAccess && hasSubAccess;
+      const isLocked = !viewerHasAccess;
+
       return {
         ...p,
         id: String(p._id),
         author: p.userId,
-        quotePostId: serializedQuote,
-        media: mediaMap.get(String(p._id)) || [],
+        content: isLocked ? '' : (p as { content?: string }).content || '',
+        quotePostId: isLocked ? null : serializedQuote,
+        media: isLocked ? [] : mediaMap.get(String(p._id)) || [],
         viewerReactions: reactMap.get(String(p._id)) || [],
         isBookmarked: bmSet.has(String(p._id)),
         viewerReposted: repostSet.has(String(p._id)),
         reactionsCount,
-        ...(normalizedPoll ? { poll: normalizedPoll } : {}),
+        isLocked,
+        viewerHasAccess,
+        ...(normalizedPoll ? { poll: isLocked ? undefined : normalizedPoll } : {}),
       };
     });
 
@@ -372,6 +471,22 @@ const createPostSchema = z.object({
   isDraft: z.boolean().optional(),
   isSensitive: z.boolean().optional(),
   isAiGenerated: z.boolean().optional(),
+  audience: z.enum(['public', 'followers', 'only_me']).default('public'),
+  commentsDisabled: z.boolean().optional(),
+  backgroundPreset: z.string().max(40).nullable().optional(),
+  feeling: z
+    .object({
+      type: z.enum(['feeling', 'activity']),
+      label: z.string().min(1).max(60),
+      emoji: z.string().max(12).default(''),
+    })
+    .nullable()
+    .optional(),
+  scheduledAt: z.string().datetime().nullable().optional(),
+  isPaid: z.boolean().optional(),
+  price: z.number().min(0).max(10000000).optional(),
+  subscribersOnly: z.boolean().optional(),
+  isReel: z.boolean().optional(),
   quotePostId: z.string().optional(),
   mediaIds: z.array(z.string()).max(10).optional(),
   gifUrl: z.string().url().optional(),
@@ -437,6 +552,18 @@ export async function POST(req: NextRequest) {
     }
 
     const hashId = encodeId(crypto.randomInt(100000, 999999999));
+    const parsedSchedule = body.scheduledAt ? new Date(body.scheduledAt) : null;
+    const isScheduledFuture = Boolean(
+      parsedSchedule && !Number.isNaN(parsedSchedule.getTime()) && parsedSchedule.getTime() > Date.now() + 30_000
+    );
+    const resolvedStatus = body.isDraft
+      ? PostStatus.DRAFT
+      : isScheduledFuture
+        ? PostStatus.SCHEDULED
+        : PostStatus.ACTIVE;
+
+    const cleanPrice = body.isPaid ? Math.max(0, Number(body.price || 0)) : 0;
+    const isPaid = Boolean(body.isPaid && cleanPrice > 0);
 
     const post = await Post.create({
       hashId,
@@ -448,11 +575,21 @@ export async function POST(req: NextRequest) {
       hashtags,
       mentions,
       location: body.location || null,
-      status: body.isDraft ? PostStatus.DRAFT : PostStatus.ACTIVE,
+      status: resolvedStatus,
       type: postType,
       textLanguage: user.language || 'en',
       isSensitive: Boolean(body.isSensitive),
       isAiGenerated: Boolean(body.isAiGenerated),
+      audience: body.audience || 'public',
+      commentsDisabled: Boolean(body.commentsDisabled),
+      backgroundPreset:
+        !hasMedia && body.backgroundPreset ? body.backgroundPreset : null,
+      feeling: body.feeling || null,
+      scheduledAt: isScheduledFuture ? parsedSchedule : null,
+      isPaid,
+      price: cleanPrice,
+      subscribersOnly: Boolean(body.subscribersOnly),
+      isReel: Boolean(body.isReel && postType === PostType.VIDEO),
       linkSnapshot,
       poll: body.poll
         ? {
@@ -500,7 +637,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    if (!body.isDraft) {
+    if (!body.isDraft && !isScheduledFuture) {
       await User.updateOne({ _id: user._id }, { $inc: { publicationsCount: 1 } });
 
       if (resolvedQuotePostId) {

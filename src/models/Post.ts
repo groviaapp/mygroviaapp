@@ -54,6 +54,20 @@ export interface IPostDocument extends Document {
   globalPinned: boolean;
   isSensitive: boolean;
   isAiGenerated: boolean;
+  audience: 'public' | 'followers' | 'only_me';
+  commentsDisabled: boolean;
+  backgroundPreset?: string | null;
+  feeling?: {
+    type: 'feeling' | 'activity';
+    label: string;
+    emoji: string;
+  } | null;
+  scheduledAt?: Date | null;
+  isPaid: boolean;
+  price: number;
+  subscribersOnly: boolean;
+  isReel: boolean;
+  albumId?: Types.ObjectId | null;
   viewsCount: number;
   commentsCount: number;
   sharesCount: number;
@@ -113,6 +127,29 @@ const PostSchema = new Schema<IPostDocument>(
     globalPinned: { type: Boolean, default: false, index: true },
     isSensitive: { type: Boolean, default: false },
     isAiGenerated: { type: Boolean, default: false },
+    audience: {
+      type: String,
+      enum: ['public', 'followers', 'only_me'],
+      default: 'public',
+      index: true,
+    },
+    commentsDisabled: { type: Boolean, default: false },
+    backgroundPreset: { type: String, default: null },
+    feeling: {
+      type: {
+        type: { type: String, enum: ['feeling', 'activity'], required: true },
+        label: { type: String, required: true },
+        emoji: { type: String, default: '' },
+      },
+      default: null,
+      _id: false,
+    },
+    scheduledAt: { type: Date, default: null, index: true },
+    isPaid: { type: Boolean, default: false, index: true },
+    price: { type: Number, default: 0, min: 0 },
+    subscribersOnly: { type: Boolean, default: false },
+    isReel: { type: Boolean, default: false, index: true },
+    albumId: { type: Schema.Types.ObjectId, ref: 'PhotoAlbum', default: null, index: true },
     viewsCount: { type: Number, default: 0, min: 0 },
     commentsCount: { type: Number, default: 0, min: 0 },
     sharesCount: { type: Number, default: 0, min: 0 },

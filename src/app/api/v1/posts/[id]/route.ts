@@ -4,6 +4,8 @@ import { connectDB } from '@/lib/db';
 import { getOptionalAuth, requireAuth } from '@/lib/auth/session';
 import { apiError, apiSuccess, ForbiddenError, NotFoundError } from '@/lib/api-response';
 import { Bookmark, Comment, Post, Reaction } from '@/models/Post';
+import { PostUnlock } from '@/models/RichMedia';
+import { CreatorSubscription } from '@/models/Finance';
 import { Media } from '@/models/Media';
 import { User } from '@/models/User';
 import { UserRole } from '@/types/enums';
@@ -70,6 +72,28 @@ export async function GET(
     }
 
     const postObj = post.toObject();
+    const isAuthorViewer = Boolean(authCtx && String(authCtx.user._id) === String(post.userId));
+    const isPaidPost = Boolean(postObj.isPaid && Number(postObj.price || 0) > 0);
+    const isSubOnly = Boolean(postObj.subscribersOnly);
+
+    const [unlockedDoc, activeSubDoc] = await Promise.all([
+      authCtx && isPaidPost && !isAuthorViewer
+        ? PostUnlock.exists({ userId: authCtx.user._id, postId: post._id })
+        : false,
+      authCtx && isSubOnly && !isAuthorViewer
+        ? CreatorSubscription.exists({
+            creatorId: post.userId,
+            subscriberId: authCtx.user._id,
+            status: 'active',
+            currentPeriodEnd: { $gt: new Date() },
+          })
+        : false,
+    ]);
+
+    const viewerHasAccess =
+      (!isPaidPost || isAuthorViewer || Boolean(unlockedDoc)) &&
+      (!isSubOnly || isAuthorViewer || Boolean(activeSubDoc));
+    const isLocked = !viewerHasAccess;
     const reactionsCount = Array.isArray(postObj.reactionSummary)
       ? postObj.reactionSummary.reduce((sum, r) => sum + ((r as { count?: number }).count || 0), 0)
       : 0;
@@ -107,13 +131,16 @@ export async function GET(
       ...postObj,
       id: String(post._id),
       author,
-      quotePostId: quotedPostPayload,
-      media: mediaRows.map((m) => serializeMedia(m as never)),
+      content: isLocked ? '' : postObj.content,
+      quotePostId: isLocked ? null : quotedPostPayload,
+      media: isLocked ? [] : mediaRows.map((m) => serializeMedia(m as never)),
       viewerReactions: userReactions.map((r) => r.unifiedId),
       isBookmarked: Boolean(bookmarked),
       viewerReposted: Boolean(reposted),
       reactionsCount,
-      ...(normalizedPoll ? { poll: normalizedPoll } : {}),
+      isLocked,
+      viewerHasAccess,
+      ...(normalizedPoll && !isLocked ? { poll: normalizedPoll } : {}),
     });
   } catch (err) {
     return apiError(err);

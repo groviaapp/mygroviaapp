@@ -10,13 +10,16 @@ import {
   CheckCircle2,
   Circle,
   Eye,
+  EyeOff,
   ExternalLink,
   FileDown,
   Flag,
   Globe,
   Heart,
+  Lock,
   MapPin,
   MessageCircle,
+  MessageSquareOff,
   MoreHorizontal,
   Pause,
   Pin,
@@ -24,6 +27,7 @@ import {
   Repeat2,
   Share2,
   Trash2,
+  Users,
 } from 'lucide-react';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -39,6 +43,7 @@ import { formatRelativeTime } from '@/lib/i18n';
 import { resolveMediaUrl } from '@/lib/media-url';
 import { GiphyAttribution } from '@/components/feed/GiphyPicker';
 import { FeedVideoPlayer } from '@/components/feed/FeedVideoPlayer';
+import { getPostBackgroundPreset } from '@/lib/post-presets';
 import { cn } from '@/lib/utils';
 
 export interface SerializedMedia {
@@ -118,6 +123,20 @@ export interface SerializedPost {
   location?: string;
   isSensitive?: boolean;
   isAiGenerated?: boolean;
+  audience?: 'public' | 'followers' | 'only_me';
+  commentsDisabled?: boolean;
+  backgroundPreset?: string | null;
+  feeling?: {
+    type: 'feeling' | 'activity';
+    label: string;
+    emoji: string;
+  } | null;
+  isPaid?: boolean;
+  price?: number;
+  subscribersOnly?: boolean;
+  isLocked?: boolean;
+  viewerHasAccess?: boolean;
+  isReel?: boolean;
   isQuoting?: boolean;
   profilePinned?: boolean;
   globalPinned?: boolean;
@@ -194,9 +213,14 @@ export function PostCard({
   isDetailView?: boolean;
 }) {
   const router = useRouter();
-  const { user, locale, playAudio, soundbarTrack, isAudioPlaying, togglePlayAudio, socket } =
+  const { user, bootstrap, locale, playAudio, soundbarTrack, isAudioPlaying, togglePlayAudio, socket } =
     useApp();
   const { error, success } = useToast();
+
+  const [unlockedPost, setUnlockedPost] = useState<SerializedPost | null>(null);
+  const activePost = unlockedPost || post;
+  const [unlocking, setUnlocking] = useState(false);
+  const [hiddenByMe, setHiddenByMe] = useState(false);
 
   const [viewerReactions, setViewerReactions] = useState<string[]>(post.viewerReactions || []);
   const [reactionsCount, setReactionsCount] = useState(post.reactionsCount || 0);
@@ -488,6 +512,49 @@ export function PostCard({
     }
   }
 
+  async function handleHidePost() {
+    if (!user) {
+      router.push('/auth/login');
+      return;
+    }
+    try {
+      await apiFetch(`/posts/${post.id}/hide`, { method: 'POST' });
+      setHiddenByMe(true);
+      setMenuOpen(false);
+      success('Post hidden from your feed');
+    } catch (err) {
+      error('Action failed', err instanceof Error ? err.message : undefined);
+    }
+  }
+
+  async function handleUndoHide() {
+    try {
+      await apiFetch(`/posts/${post.id}/hide`, { method: 'DELETE' });
+      setHiddenByMe(false);
+      success('Post restored');
+    } catch (err) {
+      error('Could not restore post', err instanceof Error ? err.message : undefined);
+    }
+  }
+
+  async function handleUnlockPost() {
+    if (!user) {
+      router.push('/auth/login');
+      return;
+    }
+    setUnlocking(true);
+    try {
+      await apiFetch(`/posts/${post.id}/unlock`, { method: 'POST' });
+      const fresh = await apiFetch<SerializedPost>(`/posts/${post.id}`);
+      setUnlockedPost(fresh);
+      success('Publication unlocked!');
+    } catch (err) {
+      error('Unlock failed', err instanceof Error ? err.message : undefined);
+    } finally {
+      setUnlocking(false);
+    }
+  }
+
   function handleShare() {
     const url = `${window.location.origin}/publication/${post.hashId}`;
     if (navigator.share) {
@@ -552,6 +619,27 @@ export function PostCard({
     (!post.media || post.media.length === 0) &&
     !quoteData &&
     post.content.trim().length <= 120;
+
+  const bgPreset = !activePost.isLocked ? getPostBackgroundPreset(activePost.backgroundPreset) : null;
+  const currencyCode = bootstrap?.config?.defaultCurrency || 'NGN';
+
+  if (hiddenByMe) {
+    return (
+      <article className="bg-bg-pr border-b border-bord-tr px-4 py-3.5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-par-s text-lab-sc">
+          <EyeOff className="h-4 w-4 shrink-0" />
+          <span>Post hidden from your feed.</span>
+        </div>
+        <button
+          type="button"
+          onClick={handleUndoHide}
+          className="text-cap-l font-semibold text-brand-900 hover:underline cursor-pointer"
+        >
+          Undo
+        </button>
+      </article>
+    );
+  }
 
   return (
     <article suppressHydrationWarning className="bg-bg-pr border-b border-bord-tr transition-colors">
@@ -624,6 +712,14 @@ export function PostCard({
                     @{authorHandle}
                   </span>
                 )}
+                {activePost.feeling && (
+                  <span className="text-cap-l text-lab-sc font-normal truncate">
+                    {activePost.feeling.type === 'feeling'
+                      ? `is feeling ${activePost.feeling.label}`
+                      : `— ${activePost.feeling.label}`}{' '}
+                    {activePost.feeling.emoji}
+                  </span>
+                )}
                 {post.isAiGenerated && (
                   <Badge variant="default" className="shrink-0 text-[10px] px-1.5 py-0 h-4">
                     <Bot className="h-2.5 w-2.5" /> AI
@@ -631,7 +727,7 @@ export function PostCard({
                 )}
               </div>
 
-              {/* Line 2: Timestamp · Audience / Globe · Location */}
+              {/* Line 2: Timestamp · Audience · Location */}
               <div className="flex items-center gap-1 text-cap-l text-lab-sc font-normal leading-tight mt-0.5 whitespace-nowrap overflow-hidden min-w-0">
                 <Link
                   href={`/publication/${post.hashId}`}
@@ -640,7 +736,24 @@ export function PostCard({
                   {formatRelativeTime(post.createdAt, locale)}
                 </Link>
                 <span className="text-lab-tr shrink-0">·</span>
-                <span title="Public" className="inline-flex items-center"><Globe className="size-3.5 text-lab-sc shrink-0" /></span>
+                <span
+                  title={
+                    activePost.audience === 'followers'
+                      ? 'Followers only'
+                      : activePost.audience === 'only_me'
+                        ? 'Only me'
+                        : 'Public'
+                  }
+                  className="inline-flex items-center"
+                >
+                  {activePost.audience === 'followers' ? (
+                    <Users className="size-3.5 text-lab-sc shrink-0" />
+                  ) : activePost.audience === 'only_me' ? (
+                    <Lock className="size-3.5 text-lab-sc shrink-0" />
+                  ) : (
+                    <Globe className="size-3.5 text-lab-sc shrink-0" />
+                  )}
+                </span>
                 {post.location && (
                   <span className="inline-flex items-center gap-0.5 min-w-0 truncate">
                     <span className="text-lab-tr shrink-0">·</span>
@@ -694,6 +807,15 @@ export function PostCard({
                     </button>
                   </>
                 )}
+                {!isOwner && user && (
+                  <button
+                    type="button"
+                    onClick={handleHidePost}
+                    className="w-full px-3.5 py-2 text-left text-cap-l text-lab-pr hover:bg-fill-pr flex items-center gap-2 cursor-pointer"
+                  >
+                    <EyeOff className="h-4 w-4" /> Hide post
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -710,18 +832,61 @@ export function PostCard({
         </div>
 
         {/* Title & Body */}
-        {post.title && <h3 className="text-title-3 font-semibold text-lab-pr">{post.title}</h3>}
+        {activePost.title && <h3 className="text-title-3 font-semibold text-lab-pr">{activePost.title}</h3>}
 
-        {post.content && (
-          <div className="text-par-m text-lab-pr whitespace-pre-wrap break-words leading-relaxed">
-            {renderRichContent(translatedText || post.content)}
-            {translating && <span className="ml-2 text-cap-s text-lab-tr">Translating...</span>}
+        {activePost.isLocked ? (
+          <div className="rounded-2xl border border-bord-pr bg-fill-qt/60 p-6 text-center space-y-3">
+            <div className="size-11 rounded-full bg-brand-900/12 text-brand-900 flex items-center justify-center mx-auto">
+              <Lock className="h-5 w-5" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-par-l font-bold text-lab-pr">
+                {activePost.isPaid && Number(activePost.price || 0) > 0
+                  ? 'Paid Publication'
+                  : 'Subscribers-Only Publication'}
+              </p>
+              <p className="text-par-s text-lab-sc">
+                {activePost.isPaid && Number(activePost.price || 0) > 0
+                  ? `Unlock this exclusive post using your Grovia wallet for ${currencyCode} ${Number(activePost.price).toLocaleString()}.`
+                  : `Subscribe to @${authorHandle} to view this exclusive post.`}
+              </p>
+            </div>
+            {activePost.isPaid && Number(activePost.price || 0) > 0 ? (
+              <Button size="sm" variant="primary" loading={unlocking} onClick={handleUnlockPost}>
+                <Lock className="h-3.5 w-3.5" />
+                <span>
+                  Unlock for {currencyCode} {Number(activePost.price).toLocaleString()}
+                </span>
+              </Button>
+            ) : authorHref ? (
+              <Link href={authorHref}>
+                <Button size="sm" variant="primary">
+                  View creator profile
+                </Button>
+              </Link>
+            ) : null}
           </div>
-        )}
+        ) : activePost.content ? (
+          bgPreset ? (
+            <div
+              className="rounded-2xl px-6 py-10 text-center flex items-center justify-center min-h-[200px]"
+              style={{ background: bgPreset.background, color: bgPreset.textColor }}
+            >
+              <p className="text-title-3 sm:text-title-2 font-bold leading-snug whitespace-pre-wrap break-words text-white">
+                {translatedText || activePost.content}
+              </p>
+            </div>
+          ) : (
+            <div className="text-par-m text-lab-pr whitespace-pre-wrap break-words leading-relaxed">
+              {renderRichContent(translatedText || activePost.content)}
+              {translating && <span className="ml-2 text-cap-s text-lab-tr">Translating...</span>}
+            </div>
+          )
+        ) : null}
       </div>
 
       {/* Edge-to-Edge Full-Width Media Section (no horizontal margin) */}
-      {(post.gifUrl || (post.media && post.media.length > 0)) && (
+      {!activePost.isLocked && (activePost.gifUrl || (activePost.media && activePost.media.length > 0)) && (
         <div className="mt-3 space-y-2.5">
           {/* Sensitive Wrapper */}
           {post.isSensitive && !revealSensitive ? (
@@ -763,13 +928,13 @@ export function PostCard({
               )}
 
               {/* Media attachments matching PHP PublicationImage / Video / Audio / Document */}
-              {post.media &&
-                post.media.length > 0 &&
+              {activePost.media &&
+                activePost.media.length > 0 &&
                 (() => {
-                  const images = post.media.filter((m) => m.type === 'image');
-                  const videos = post.media.filter((m) => m.type === 'video');
-                  const audios = post.media.filter((m) => m.type === 'audio');
-                  const documents = post.media.filter((m) => m.type === 'document');
+                  const images = activePost.media.filter((m) => m.type === 'image');
+                  const videos = activePost.media.filter((m) => m.type === 'video');
+                  const audios = activePost.media.filter((m) => m.type === 'audio');
+                  const documents = activePost.media.filter((m) => m.type === 'document');
 
                   return (
                     <div className="space-y-2.5">
@@ -1380,7 +1545,15 @@ export function PostCard({
             <span>{reactionsCount}</span>
           </button>
 
-          {isDetailView ? (
+          {activePost.commentsDisabled ? (
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-cap-l text-lab-tr"
+              title="Comments disabled"
+            >
+              <MessageSquareOff className="h-4 w-4" />
+              <span>Off</span>
+            </span>
+          ) : isDetailView ? (
             <button
               type="button"
               onClick={() => {

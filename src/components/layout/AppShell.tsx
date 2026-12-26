@@ -14,10 +14,12 @@ import {
   Compass,
   Download,
   FilePlus2,
+  Film,
   Flag,
   Gamepad2,
   Hash,
   Home,
+  Images,
   Keyboard,
   LogIn,
   LogOut,
@@ -33,6 +35,7 @@ import {
   ShoppingBag,
   Sun,
   TrendingUp,
+  Tv,
   User as UserIcon,
   Users,
   UsersRound,
@@ -526,6 +529,33 @@ export function AppShell({
                               <Users className="size-4.5 text-lab-sc shrink-0" />
                               <span>People</span>
                             </Link>
+                            {features?.reels !== false && (
+                              <Link
+                                href="/reels"
+                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Film className="size-4.5 text-lab-sc shrink-0" />
+                                <span>Reels</span>
+                              </Link>
+                            )}
+                            {features?.watch !== false && (
+                              <Link
+                                href="/watch"
+                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Tv className="size-4.5 text-lab-sc shrink-0" />
+                                <span>Watch</span>
+                              </Link>
+                            )}
+                            {features?.albums !== false && (
+                              <Link
+                                href="/albums"
+                                className="flex items-center gap-3 px-3.5 py-2.5 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
+                              >
+                                <Images className="size-4.5 text-lab-sc shrink-0" />
+                                <span>Albums</span>
+                              </Link>
+                            )}
                           </div>
 
                           <div className="py-1">
@@ -857,6 +887,36 @@ export function AppShell({
                 router.push('/people');
               }}
             />
+            {features?.reels !== false && (
+              <ActionSheetItem
+                label="Reels"
+                icon={Film}
+                onClick={() => {
+                  setMobileHeaderMenuOpen(false);
+                  router.push('/reels');
+                }}
+              />
+            )}
+            {features?.watch !== false && (
+              <ActionSheetItem
+                label="Watch"
+                icon={Tv}
+                onClick={() => {
+                  setMobileHeaderMenuOpen(false);
+                  router.push('/watch');
+                }}
+              />
+            )}
+            {features?.albums !== false && (
+              <ActionSheetItem
+                label="Photo Albums"
+                icon={Images}
+                onClick={() => {
+                  setMobileHeaderMenuOpen(false);
+                  router.push('/albums');
+                }}
+              />
+            )}
           </ActionSheetGroup>
 
           <ActionSheetGroup>

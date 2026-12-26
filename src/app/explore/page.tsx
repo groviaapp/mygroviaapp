@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Calendar, Flag, Search, Users, UsersRound } from 'lucide-react';
+import { ArrowLeft, Calendar, Film, Flag, Images, Search, Tv, Users, UsersRound } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { FeedList } from '@/components/feed/FeedList';
 import { FeedAdCard } from '@/components/ads/FeedAdCard';
@@ -144,6 +144,33 @@ function ExploreContent() {
             <Users className="h-3.5 w-3.5 text-lab-sc" />
             <span>People</span>
           </Link>
+          {features?.reels !== false && (
+            <Link
+              href="/reels"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
+            >
+              <Film className="h-3.5 w-3.5 text-lab-sc" />
+              <span>Reels</span>
+            </Link>
+          )}
+          {features?.watch !== false && (
+            <Link
+              href="/watch"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
+            >
+              <Tv className="h-3.5 w-3.5 text-lab-sc" />
+              <span>Watch</span>
+            </Link>
+          )}
+          {features?.albums !== false && (
+            <Link
+              href="/albums"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3.5 py-1.5 text-cap-l font-semibold text-lab-pr2 transition-colors"
+            >
+              <Images className="h-3.5 w-3.5 text-lab-sc" />
+              <span>Albums</span>
+            </Link>
+          )}
         </div>
         {initialTag && (
           <div className="px-4 pb-2.5 flex items-center justify-between text-cap-l text-lab-pr2">

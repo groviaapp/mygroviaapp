@@ -5,15 +5,23 @@ import {
   AlertTriangle,
   BarChart2,
   Bot,
+  Clock,
+  Film,
   FileText,
+  Globe,
   Image as ImageIcon,
   Loader2,
+  Lock,
   MapPin,
+  MessageSquareOff,
   MoreHorizontal,
   Music,
+  Palette,
   Plus,
   Send,
+  Smile,
   Trash2,
+  Users,
   Video,
   X,
 } from 'lucide-react';
@@ -24,6 +32,12 @@ import { useToast } from '@/components/providers/ToastProvider';
 import { apiFetch, uploadFileToR2, UploadedMediaResult } from '@/lib/api-client';
 import { resolveMediaUrl } from '@/lib/media-url';
 import { GiphyAttribution, GiphyPicker } from '@/components/feed/GiphyPicker';
+import {
+  getPostBackgroundPreset,
+  POST_BACKGROUND_PRESETS,
+  POST_FEELING_OPTIONS,
+  PostFeelingOption,
+} from '@/lib/post-presets';
 import { cn } from '@/lib/utils';
 
 export function PostComposer({
@@ -67,6 +81,19 @@ export function PostComposer({
   const [pollChoices, setPollChoices] = useState(['', '']);
   const [pollAnonymous, setPollAnonymous] = useState(false);
   const [pollHours, setPollHours] = useState(24);
+  const [audience, setAudience] = useState<'public' | 'followers' | 'only_me'>('public');
+  const [commentsDisabled, setCommentsDisabled] = useState(false);
+  const [backgroundPreset, setBackgroundPreset] = useState<string | null>(null);
+  const [showBgPicker, setShowBgPicker] = useState(false);
+  const [feeling, setFeeling] = useState<PostFeelingOption | null>(null);
+  const [showFeelingPicker, setShowFeelingPicker] = useState(false);
+  const [showSchedule, setShowSchedule] = useState(false);
+  const [scheduledAt, setScheduledAt] = useState('');
+  const [showMonetize, setShowMonetize] = useState(false);
+  const [isPaid, setIsPaid] = useState(false);
+  const [price, setPrice] = useState('');
+  const [subscribersOnly, setSubscribersOnly] = useState(false);
+  const [isReel, setIsReel] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   if (!user) return null;
@@ -137,8 +164,19 @@ export function PostComposer({
 
     setSubmitting(true);
     try {
+      const parsedPrice = isPaid ? Math.max(0, Number(price || 0)) : 0;
       const payload: Record<string, unknown> = {
         content: content.trim(),
+        audience,
+        ...(commentsDisabled ? { commentsDisabled: true } : {}),
+        ...(backgroundPreset && uploads.length === 0 && !showGif && !showPoll
+          ? { backgroundPreset }
+          : {}),
+        ...(feeling ? { feeling } : {}),
+        ...(showSchedule && scheduledAt ? { scheduledAt: new Date(scheduledAt).toISOString() } : {}),
+        ...(isPaid && parsedPrice > 0 ? { isPaid: true, price: parsedPrice } : {}),
+        ...(subscribersOnly ? { subscribersOnly: true } : {}),
+        ...(isReel && uploads.some((u) => u.mediaType === 'video') ? { isReel: true } : {}),
         ...(showTitle && title.trim() ? { title: title.trim() } : {}),
         ...(showLocation && location.trim() ? { location: location.trim() } : {}),
         ...(isSensitive ? { isSensitive: true } : {}),
@@ -159,7 +197,7 @@ export function PostComposer({
       };
 
       const created = await apiFetch('/posts', { method: 'POST', json: payload });
-      success('Publication posted!');
+      success(showSchedule && scheduledAt ? 'Publication scheduled!' : 'Publication posted!');
       setContent('');
       setTitle('');
       setShowTitle(false);
@@ -169,6 +207,19 @@ export function PostComposer({
       setShowGif(false);
       setIsSensitive(false);
       setIsAiGenerated(false);
+      setAudience('public');
+      setCommentsDisabled(false);
+      setBackgroundPreset(null);
+      setShowBgPicker(false);
+      setFeeling(null);
+      setShowFeelingPicker(false);
+      setShowSchedule(false);
+      setScheduledAt('');
+      setShowMonetize(false);
+      setIsPaid(false);
+      setPrice('');
+      setSubscribersOnly(false);
+      setIsReel(false);
       setUploads([]);
       setShowPoll(false);
       setPollChoices(['', '']);
@@ -184,6 +235,12 @@ export function PostComposer({
     `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.username;
   const imageUploads = uploads.filter((u) => u.mediaType === 'image');
   const otherUploads = uploads.filter((u) => u.mediaType !== 'image');
+  const hasVideoUpload = uploads.some((u) => u.mediaType === 'video');
+  const activeBgPreset =
+    uploads.length === 0 && !showGif && !showPoll
+      ? getPostBackgroundPreset(backgroundPreset)
+      : null;
+  const defaultCurrency = bootstrap?.config?.defaultCurrency || 'NGN';
 
   return (
     <form
@@ -217,14 +274,89 @@ export function PostComposer({
         )}
 
         <div className={cn('flex-1 min-w-0 space-y-2.5', fullScreen && 'flex flex-col')}>
-          {!fullScreen && (
-            <div className="flex items-center justify-between gap-2">
-              <h4 className="text-par-m font-semibold text-lab-pr2 truncate">{displayName}</h4>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            {!fullScreen ? (
+              <div className="flex items-center gap-2 min-w-0">
+                <h4 className="text-par-m font-semibold text-lab-pr2 truncate">{displayName}</h4>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAudience((prev) =>
+                      prev === 'public' ? 'followers' : prev === 'followers' ? 'only_me' : 'public'
+                    )
+                  }
+                  className="inline-flex items-center gap-1 rounded-full bg-fill-qt hover:bg-fill-tr px-2.5 py-0.5 text-cap-s font-semibold text-lab-sc cursor-pointer transition-colors"
+                  title="Change who can see this post"
+                >
+                  {audience === 'public' ? (
+                    <Globe className="h-3 w-3" />
+                  ) : audience === 'followers' ? (
+                    <Users className="h-3 w-3" />
+                  ) : (
+                    <Lock className="h-3 w-3" />
+                  )}
+                  <span>
+                    {audience === 'public'
+                      ? 'Public'
+                      : audience === 'followers'
+                        ? 'Followers'
+                        : 'Only me'}
+                  </span>
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() =>
+                  setAudience((prev) =>
+                    prev === 'public' ? 'followers' : prev === 'followers' ? 'only_me' : 'public'
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-full bg-fill-qt hover:bg-fill-tr px-3 py-1 text-cap-l font-semibold text-lab-pr2 cursor-pointer transition-colors"
+              >
+                {audience === 'public' ? (
+                  <Globe className="h-3.5 w-3.5" />
+                ) : audience === 'followers' ? (
+                  <Users className="h-3.5 w-3.5" />
+                ) : (
+                  <Lock className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {audience === 'public'
+                    ? 'Public'
+                    : audience === 'followers'
+                      ? 'Followers only'
+                      : 'Only me'}
+                </span>
+              </button>
+            )}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {feeling && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-fill-qt px-2.5 py-0.5 text-cap-s font-medium text-lab-pr2">
+                  <span>{feeling.emoji}</span>
+                  <span>
+                    {feeling.type === 'feeling' ? `Feeling ${feeling.label}` : feeling.label}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setFeeling(null)}
+                    className="ml-0.5 text-lab-sc hover:text-lab-pr cursor-pointer"
+                    aria-label="Clear feeling"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              )}
+              {commentsDisabled && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-fill-qt px-2 py-0.5 text-cap-s text-lab-sc">
+                  <MessageSquareOff className="h-3 w-3" /> Comments off
+                </span>
+              )}
               {isAiGenerated && (
                 <span className="text-cap-s text-lab-sc font-medium shrink-0">AI generated</span>
               )}
             </div>
-          )}
+          </div>
 
           {showTitle && (
             <input
@@ -241,6 +373,20 @@ export function PostComposer({
             <div className="rounded-2xl border-2 border-dashed border-brand-900 bg-brand-900/5 py-10 text-center text-par-n text-lab-pr2">
               Drop photos, videos, audio, or documents here
             </div>
+          ) : activeBgPreset ? (
+            <div
+              className="rounded-2xl p-6 min-h-[168px] flex items-center justify-center transition-all"
+              style={{ background: activeBgPreset.background, color: activeBgPreset.textColor }}
+            >
+              <textarea
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                placeholder={effectivePlaceholder}
+                rows={4}
+                maxLength={280}
+                className="w-full bg-transparent text-center text-title-3 sm:text-title-2 font-bold text-white placeholder:text-white/75 resize-none focus:outline-none leading-snug"
+              />
+            </div>
           ) : (
             <textarea
               value={content}
@@ -255,6 +401,169 @@ export function PostComposer({
                   : 'text-[16px] md:text-[17px] min-h-[84px] placeholder:text-[16px] md:placeholder:text-[17px]'
               )}
             />
+          )}
+
+          {/* Colored Text Background Swatches */}
+          {showBgPicker && uploads.length === 0 && !showGif && !showPoll && (
+            <div className="flex items-center gap-2 overflow-x-auto hidden-scroll py-1">
+              <button
+                type="button"
+                onClick={() => setBackgroundPreset(null)}
+                className={cn(
+                  'size-7 rounded-full border-2 bg-bg-pr shrink-0 cursor-pointer flex items-center justify-center text-[10px] font-bold text-lab-sc',
+                  !backgroundPreset ? 'border-brand-900' : 'border-bord-pr'
+                )}
+                title="Plain background"
+              >
+                Aa
+              </button>
+              {POST_BACKGROUND_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => setBackgroundPreset(preset.id)}
+                  style={{ background: preset.background }}
+                  className={cn(
+                    'size-7 rounded-full shrink-0 cursor-pointer transition-transform',
+                    backgroundPreset === preset.id
+                      ? 'ring-2 ring-offset-2 ring-brand-900 scale-105'
+                      : 'hover:scale-105'
+                  )}
+                  title={preset.label}
+                  aria-label={preset.label}
+                />
+              ))}
+            </div>
+          )}
+
+          {/* Feeling / Activity Selector */}
+          {showFeelingPicker && (
+            <div className="rounded-2xl border border-bord-pr bg-fill-fv/50 p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-cap-l font-semibold text-lab-pr">Feeling / Activity</span>
+                <button
+                  type="button"
+                  onClick={() => setShowFeelingPicker(false)}
+                  className="text-lab-tr hover:text-lab-pr cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {POST_FEELING_OPTIONS.map((opt) => {
+                  const selected = feeling?.label === opt.label && feeling?.type === opt.type;
+                  return (
+                    <button
+                      key={`${opt.type}-${opt.label}`}
+                      type="button"
+                      onClick={() => {
+                        setFeeling(selected ? null : opt);
+                        setShowFeelingPicker(false);
+                      }}
+                      className={cn(
+                        'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-cap-s font-medium cursor-pointer transition-colors',
+                        selected
+                          ? 'bg-lab-pr2 text-bg-pr'
+                          : 'bg-bg-pr border border-bord-pr text-lab-pr2 hover:bg-fill-qt'
+                      )}
+                    >
+                      <span>{opt.emoji}</span>
+                      <span>{opt.type === 'feeling' ? `Feeling ${opt.label}` : opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Schedule Picker */}
+          {showSchedule && (
+            <div className="flex items-center gap-2 rounded-xl bg-input-pr px-3 py-2 border border-bord-tr min-w-0">
+              <Clock className="h-4 w-4 text-brand-900 shrink-0" />
+              <span className="text-cap-s font-semibold text-lab-sc shrink-0">Schedule:</span>
+              <input
+                type="datetime-local"
+                value={scheduledAt}
+                onChange={(e) => setScheduledAt(e.target.value)}
+                className="flex-1 min-w-0 bg-transparent text-[14px] md:text-cap-l text-lab-pr focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSchedule(false);
+                  setScheduledAt('');
+                }}
+                className="text-lab-tr hover:text-lab-pr shrink-0 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Paid / Subscriber-only Monetization Panel */}
+          {showMonetize && (
+            <div className="rounded-2xl border border-bord-pr bg-fill-fv/50 p-3 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-cap-l font-semibold text-lab-pr inline-flex items-center gap-1.5">
+                  <Lock className="h-3.5 w-3.5 text-brand-900" />
+                  Paid / Exclusive Access
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMonetize(false);
+                    setIsPaid(false);
+                    setPrice('');
+                    setSubscribersOnly(false);
+                  }}
+                  className="text-lab-tr hover:text-lab-pr cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex items-center gap-1.5 text-cap-l text-lab-pr cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isPaid}
+                    onChange={(e) => setIsPaid(e.target.checked)}
+                  />
+                  Unlock fee ({defaultCurrency})
+                </label>
+                {isPaid && (
+                  <input
+                    type="number"
+                    min="1"
+                    step="any"
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                    placeholder="e.g. 500"
+                    className="w-28 h-8 rounded-lg bg-input-pr border border-bord-pr px-2.5 text-cap-l text-lab-pr"
+                  />
+                )}
+                <label className="inline-flex items-center gap-1.5 text-cap-l text-lab-pr cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={subscribersOnly}
+                    onChange={(e) => setSubscribersOnly(e.target.checked)}
+                  />
+                  Subscribers only
+                </label>
+              </div>
+            </div>
+          )}
+
+          {/* Mark uploaded video as Reel */}
+          {hasVideoUpload && (
+            <label className="inline-flex items-center gap-2 rounded-full bg-fill-qt px-3 py-1 text-cap-l font-semibold text-lab-pr2 cursor-pointer w-fit">
+              <input
+                type="checkbox"
+                checked={isReel}
+                onChange={(e) => setIsReel(e.target.checked)}
+              />
+              <Film className="h-3.5 w-3.5 text-brand-900" />
+              <span>Share to Reels feed</span>
+            </label>
           )}
 
           {showLocation && (
@@ -516,6 +825,38 @@ export function PostComposer({
             >
               GIF
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowBgPicker((v) => !v);
+                setShowFeelingPicker(false);
+              }}
+              className={cn(
+                'p-2 rounded-full transition-colors cursor-pointer',
+                showBgPicker || backgroundPreset
+                  ? 'bg-fill-sc text-lab-pr'
+                  : 'text-lab-pr3 hover:text-lab-pr hover:bg-fill-tr'
+              )}
+              title="Colored background"
+            >
+              <Palette className="h-[18px] w-[18px]" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowFeelingPicker((v) => !v);
+                setShowBgPicker(false);
+              }}
+              className={cn(
+                'p-2 rounded-full transition-colors cursor-pointer',
+                showFeelingPicker || feeling
+                  ? 'bg-fill-sc text-lab-pr'
+                  : 'text-lab-pr3 hover:text-lab-pr hover:bg-fill-tr'
+              )}
+              title="Feeling or activity"
+            >
+              <Smile className="h-[18px] w-[18px]" />
+            </button>
 
             <span className="w-px h-4 bg-bord-sc mx-0.5 hidden sm:inline-block" />
 
@@ -620,6 +961,36 @@ export function PostComposer({
                     className="w-full text-left px-3 py-2 rounded-xl text-cap-l text-lab-pr2 hover:bg-fill-tr flex items-center gap-2 cursor-pointer"
                   >
                     <MapPin className="h-4 w-4 text-lab-sc" /> {showLocation ? 'Remove location' : 'Add location'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowSchedule((v) => !v);
+                      setMoreMenuOpen(false);
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-xl text-cap-l text-lab-pr2 hover:bg-fill-tr flex items-center gap-2 cursor-pointer"
+                  >
+                    <Clock className="h-4 w-4 text-lab-sc" /> {showSchedule ? 'Clear schedule' : 'Schedule post'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCommentsDisabled((v) => !v);
+                      setMoreMenuOpen(false);
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-xl text-cap-l text-lab-pr2 hover:bg-fill-tr flex items-center gap-2 cursor-pointer"
+                  >
+                    <MessageSquareOff className="h-4 w-4 text-lab-sc" /> {commentsDisabled ? 'Enable comments' : 'Disable comments'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMonetize((v) => !v);
+                      setMoreMenuOpen(false);
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-xl text-cap-l text-lab-pr2 hover:bg-fill-tr flex items-center gap-2 cursor-pointer"
+                  >
+                    <Lock className="h-4 w-4 text-lab-sc" /> {showMonetize ? 'Remove paywall' : 'Paid / Subscriber-only'}
                   </button>
                   <button
                     type="button"

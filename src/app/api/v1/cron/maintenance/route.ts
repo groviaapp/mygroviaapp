@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { connectDB } from '@/lib/db';
 import { ChatInvite } from '@/models/Messaging';
+import { Post } from '@/models/Post';
+import { User } from '@/models/User';
+import { PostStatus } from '@/types/enums';
 import { logger } from '@/lib/logger';
 import { purgeExpiredStories } from '@/services/story-expiration.service';
 
@@ -29,15 +32,40 @@ export async function GET(req: NextRequest) {
     await connectDB();
     const now = new Date();
 
-    const [deletedStories, inviteRes] = await Promise.all([
+    const [deletedStories, inviteRes, dueScheduledPosts] = await Promise.all([
       purgeExpiredStories({ force: true }),
       ChatInvite.deleteMany({ expiresAt: { $lt: now } }),
+      Post.find({ status: PostStatus.SCHEDULED, scheduledAt: { $lte: now } })
+        .select('_id userId')
+        .limit(100)
+        .lean(),
     ]);
+
+    let publishedScheduled = 0;
+    if (dueScheduledPosts.length > 0) {
+      const ids = dueScheduledPosts.map((p) => p._id);
+      const upd = await Post.updateMany(
+        { _id: { $in: ids }, status: PostStatus.SCHEDULED },
+        { $set: { status: PostStatus.ACTIVE, createdAt: now } }
+      );
+      publishedScheduled = upd.modifiedCount ?? 0;
+      const countByUser = new Map<string, number>();
+      for (const p of dueScheduledPosts) {
+        const uid = String(p.userId);
+        countByUser.set(uid, (countByUser.get(uid) || 0) + 1);
+      }
+      await Promise.all(
+        Array.from(countByUser.entries()).map(([uid, inc]) =>
+          User.updateOne({ _id: uid }, { $inc: { publicationsCount: inc } })
+        )
+      );
+    }
 
     logger.info(
       {
         deletedStories,
         deletedInvites: inviteRes.deletedCount ?? 0,
+        publishedScheduled,
       },
       'Vercel cron maintenance completed'
     );
@@ -46,6 +74,7 @@ export async function GET(req: NextRequest) {
       status: 'ok',
       deletedStories,
       deletedInvites: inviteRes.deletedCount ?? 0,
+      publishedScheduled,
       ranAt: now.toISOString(),
     });
   } catch (err) {

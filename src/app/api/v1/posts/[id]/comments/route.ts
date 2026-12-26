@@ -151,6 +151,9 @@ export async function POST(
 
     const post = await Post.findOne(isObjectIdLike(id) ? { _id: id } : { hashId: id });
     if (!post) throw new NotFoundError('Publication not found.');
+    if (post.commentsDisabled && String(post.userId) !== String(user._id)) {
+      throw new ForbiddenError('Comments are disabled for this publication.');
+    }
 
     const censor = await enforceCensorForUser({
       text: body.content,

@@ -95,6 +95,7 @@ export enum ReportType {
 export enum PostStatus {
   ACTIVE = 'active',
   DRAFT = 'draft',
+  SCHEDULED = 'scheduled',
   PUBLISHED = 'published',
   DELETED = 'deleted',
   PROCESSING_VIDEO = 'processing_video',

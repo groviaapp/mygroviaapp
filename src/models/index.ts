@@ -12,3 +12,4 @@ export * from './Finance';
 export * from './Moderation';
 export * from './System';
 export * from './Community';
+export * from './RichMedia';

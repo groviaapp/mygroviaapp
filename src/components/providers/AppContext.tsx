@@ -95,6 +95,9 @@ export interface BootstrapConfig {
     pages?: boolean;
     groups?: boolean;
     events?: boolean;
+    reels?: boolean;
+    watch?: boolean;
+    albums?: boolean;
   };
   logos: {
     light: string;
