@@ -80,11 +80,26 @@ function MediaLightboxInner({
   const [errorMap, setErrorMap] = useState<Record<number, boolean>>({});
   const [portraitMap, setPortraitMap] = useState<Record<number, boolean>>({});
   const [dragOffsetX, setDragOffsetX] = useState(0);
+  const [dragOffsetY, setDragOffsetY] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isDismissing, setIsDismissing] = useState(false);
 
   const touchStartX = useRef<number>(0);
   const touchStartY = useRef<number>(0);
   const touchEndX = useRef<number>(0);
-  const isHorizontalSwipe = useRef<boolean | null>(null);
+  const lastYRef = useRef<number>(0);
+  const lastTimeRef = useRef<number>(0);
+  const velocityYRef = useRef<number>(0);
+  const dragOffsetYRef = useRef<number>(0);
+  const gestureAxis = useRef<'x' | 'y' | null>(null);
+  const didGestureRef = useRef<boolean>(false);
+  const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
+    };
+  }, []);
 
   const count = images.length;
   const active = images[currentIndex] ?? images[0];
@@ -136,56 +151,131 @@ function MediaLightboxInner({
   }, [currentIndex, count, images]);
 
   function handleTouchStart(e: React.TouchEvent) {
-    if (e.touches.length !== 1) return;
-    touchStartX.current = e.touches[0]?.clientX ?? 0;
-    touchStartY.current = e.touches[0]?.clientY ?? 0;
-    touchEndX.current = touchStartX.current;
-    isHorizontalSwipe.current = null;
+    if (e.touches.length !== 1 || isDismissing) return;
+    const x = e.touches[0]?.clientX ?? 0;
+    const y = e.touches[0]?.clientY ?? 0;
+    touchStartX.current = x;
+    touchStartY.current = y;
+    touchEndX.current = x;
+    lastYRef.current = y;
+    lastTimeRef.current = performance.now();
+    velocityYRef.current = 0;
+    dragOffsetYRef.current = 0;
+    gestureAxis.current = null;
+    didGestureRef.current = false;
   }
 
   function handleTouchMove(e: React.TouchEvent) {
-    if (e.touches.length !== 1 || count <= 1) return;
+    if (e.touches.length !== 1 || isDismissing) return;
     const x = e.touches[0]?.clientX ?? touchEndX.current;
     const y = e.touches[0]?.clientY ?? touchStartY.current;
     const dx = x - touchStartX.current;
     const dy = y - touchStartY.current;
 
-    if (isHorizontalSwipe.current === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
-      isHorizontalSwipe.current = Math.abs(dx) >= Math.abs(dy);
+    if (gestureAxis.current === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+      if (Math.abs(dx) > Math.abs(dy) && count > 1) {
+        gestureAxis.current = 'x';
+      } else if (dy > 0) {
+        gestureAxis.current = 'y';
+      } else {
+        gestureAxis.current = count > 1 ? 'x' : 'y';
+      }
+      setIsDragging(true);
     }
 
-    if (isHorizontalSwipe.current) {
+    if (gestureAxis.current === 'x' && count > 1) {
+      didGestureRef.current = true;
       touchEndX.current = x;
       setDragOffsetX(Math.max(-140, Math.min(140, dx)));
+    } else if (gestureAxis.current === 'y') {
+      didGestureRef.current = true;
+      const now = performance.now();
+      const dt = Math.max(1, now - lastTimeRef.current);
+      velocityYRef.current = (y - lastYRef.current) / dt;
+      lastYRef.current = y;
+      lastTimeRef.current = now;
+
+      const nextY = dy > 0 ? dy : dy * 0.2;
+      dragOffsetYRef.current = nextY;
+      setDragOffsetY(nextY);
     }
   }
 
   function handleTouchEnd() {
-    if (count > 1 && isHorizontalSwipe.current) {
+    const axis = gestureAxis.current;
+    gestureAxis.current = null;
+    setIsDragging(false);
+
+    if (axis === 'x' && count > 1) {
       const diff = touchStartX.current - touchEndX.current;
       if (Math.abs(diff) > 40) {
         if (diff > 0) goNext();
         else goPrev();
       }
+      setDragOffsetX(0);
+      return;
     }
-    isHorizontalSwipe.current = null;
+
+    if (axis === 'y') {
+      const currentY = dragOffsetYRef.current;
+      const velocity = velocityYRef.current;
+      const shouldDismiss = currentY >= 85 || (currentY >= 32 && velocity >= 0.45);
+      if (shouldDismiss) {
+        setIsDismissing(true);
+        const exitY = typeof window !== 'undefined' ? Math.max(window.innerHeight * 0.65, 420) : 500;
+        dragOffsetYRef.current = exitY;
+        setDragOffsetY(exitY);
+        dismissTimerRef.current = setTimeout(() => {
+          onClose();
+        }, 170);
+        return;
+      }
+    }
+
+    dragOffsetYRef.current = 0;
     setDragOffsetX(0);
+    setDragOffsetY(0);
   }
+
+  const dismissProgress = Math.max(0, Math.min(1, dragOffsetY / 260));
+  const backdropOpacity = isDismissing ? 0 : Math.max(0.12, 1 - dismissProgress * 0.88);
+  const chromeOpacity = isDismissing ? 0 : Math.max(0, 1 - dismissProgress * 2.2);
+  const imageScale = isDismissing ? 0.82 : Math.max(0.84, 1 - dismissProgress * 0.16);
 
   const lightboxContent = (
     <div
-      className="fixed inset-0 z-[120] bg-black flex flex-col select-none touch-pan-y overscroll-none animate-fade-in"
+      className="fixed inset-0 z-[120] flex flex-col select-none touch-none overscroll-none animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-label="Media preview"
-      onClick={onClose}
+      onClick={() => {
+        if (didGestureRef.current) {
+          didGestureRef.current = false;
+          return;
+        }
+        onClose();
+      }}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchEnd}
     >
+      {/* Dynamic backdrop that fades proportionally when swiping down */}
+      <div
+        className="pointer-events-none fixed inset-0 bg-black"
+        style={{
+          opacity: backdropOpacity,
+          transition: isDragging ? 'none' : 'opacity 180ms ease-out',
+        }}
+        aria-hidden="true"
+      />
+
       {/* Top gradient bar: counter on left, close on right — clears iOS/Android notch & status bar */}
       <div
+        style={{
+          opacity: chromeOpacity,
+          transition: isDragging ? 'none' : 'opacity 180ms ease-out',
+        }}
         className="relative z-20 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] pl-[calc(env(safe-area-inset-left,0px)+1rem)] pr-[calc(env(safe-area-inset-right,0px)+1rem)] sm:pl-[calc(env(safe-area-inset-left,0px)+1.5rem)] sm:pr-[calc(env(safe-area-inset-right,0px)+1.5rem)] pb-2 bg-gradient-to-b from-black/80 via-black/45 to-transparent text-white shrink-0"
         onClick={(e) => e.stopPropagation()}
       >
@@ -206,7 +296,7 @@ function MediaLightboxInner({
       </div>
 
       {/* Main viewport stage */}
-      <div className="relative flex-1 min-h-0 flex items-center justify-center pl-[calc(env(safe-area-inset-left,0px)+0.75rem)] pr-[calc(env(safe-area-inset-right,0px)+0.75rem)] sm:pl-[calc(env(safe-area-inset-left,0px)+4rem)] sm:pr-[calc(env(safe-area-inset-right,0px)+4rem)] py-2 overflow-hidden">
+      <div className="relative z-10 flex-1 min-h-0 flex items-center justify-center pl-[calc(env(safe-area-inset-left,0px)+0.75rem)] pr-[calc(env(safe-area-inset-right,0px)+0.75rem)] sm:pl-[calc(env(safe-area-inset-left,0px)+4rem)] sm:pr-[calc(env(safe-area-inset-right,0px)+4rem)] py-2 overflow-hidden">
         {count > 1 ? (
           <button
             type="button"
@@ -224,8 +314,16 @@ function MediaLightboxInner({
         <div
           className="relative max-w-full max-h-full flex items-center justify-center will-change-transform"
           style={{
-            transform: dragOffsetX ? `translate3d(${dragOffsetX}px, 0, 0)` : undefined,
-            transition: dragOffsetX ? 'none' : 'transform 200ms ease-out',
+            transform:
+              dragOffsetX || dragOffsetY || isDismissing
+                ? `translate3d(${dragOffsetX}px, ${dragOffsetY}px, 0) scale(${imageScale})`
+                : undefined,
+            opacity: isDismissing ? 0 : 1,
+            transition: isDragging
+              ? 'none'
+              : isDismissing
+                ? 'transform 170ms cubic-bezier(0.32, 0.72, 0, 1), opacity 170ms ease-out'
+                : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out',
           }}
           onClick={(e) => e.stopPropagation()}
         >
@@ -293,6 +391,10 @@ function MediaLightboxInner({
 
       {/* Bottom caption/date & dot pagination */}
       <div
+        style={{
+          opacity: chromeOpacity,
+          transition: isDragging ? 'none' : 'opacity 180ms ease-out',
+        }}
         className="relative z-20 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] pl-[calc(env(safe-area-inset-left,0px)+1rem)] pr-[calc(env(safe-area-inset-right,0px)+1rem)] sm:pl-[calc(env(safe-area-inset-left,0px)+1.5rem)] sm:pr-[calc(env(safe-area-inset-right,0px)+1.5rem)] bg-gradient-to-t from-black/80 via-black/45 to-transparent text-white shrink-0"
         onClick={(e) => e.stopPropagation()}
       >

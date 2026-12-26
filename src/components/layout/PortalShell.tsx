@@ -41,6 +41,7 @@ import {
 } from 'lucide-react';
 import { Avatar } from '@/components/ui/avatar';
 import { useApp } from '@/components/providers/AppContext';
+import { useVirtualKeyboard } from '@/components/mobile/useVirtualKeyboard';
 import { cn } from '@/lib/utils';
 
 export interface PortalNavItem {
@@ -116,6 +117,7 @@ export function PortalShell({
   const router = useRouter();
   const { user, bootstrap, theme, setTheme, logout } = useApp();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const keyboardOpen = useVirtualKeyboard();
 
   const logoSrc =
     theme === 'dark'
@@ -359,7 +361,11 @@ export function PortalShell({
       {portal === 'business' && (
         <nav
           aria-label="Business portal mobile navigation"
-          className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-bg-pr/95 backdrop-blur-md border-t border-bord-tr pb-safe"
+          aria-hidden={keyboardOpen}
+          className={cn(
+            'md:hidden fixed bottom-0 left-0 right-0 z-40 bg-bg-pr/95 backdrop-blur-md border-t border-bord-tr pb-safe transition-all duration-150',
+            keyboardOpen && 'translate-y-full opacity-0 pointer-events-none invisible'
+          )}
         >
           <div className="grid grid-cols-5 h-14 px-1">
             {[

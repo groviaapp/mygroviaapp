@@ -57,6 +57,7 @@ import {
 import { useApp } from '@/components/providers/AppContext';
 import { Avatar } from '@/components/ui/avatar';
 import { ActionSheet, ActionSheetGroup, ActionSheetItem } from '@/components/mobile/ActionSheet';
+import { useVirtualKeyboard } from '@/components/mobile/useVirtualKeyboard';
 import { RightRail } from './RightRail';
 import { clearBootstrapCache } from '@/components/providers/AppContext';
 import { apiFetch, clearApiGetCache } from '@/lib/api-client';
@@ -140,6 +141,7 @@ export function AppShell({
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [mobileCreateOpen, setMobileCreateOpen] = useState(false);
   const [mobileHeaderMenuOpen, setMobileHeaderMenuOpen] = useState(false);
+  const keyboardOpen = useVirtualKeyboard();
   const moreRef = useRef<HTMLDivElement>(null);
 
   const features = bootstrap?.config?.features;
@@ -963,9 +965,15 @@ export function AppShell({
         </div>
       )}
 
-      {/* Mobile Bottom Navigation matching mobile/components/layout/ApplicationNavbar.vue */}
+      {/* Mobile Bottom Navigation — stays underneath/hidden when virtual keypad appears */}
       {!hideMobileChrome && (
-        <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-bg-pr border-t border-bord-tr pb-safe px-safe">
+        <nav
+          aria-hidden={keyboardOpen}
+          className={cn(
+            'md:hidden fixed bottom-0 left-0 right-0 z-50 bg-bg-pr border-t border-bord-tr pb-safe px-safe transition-all duration-150',
+            keyboardOpen && 'translate-y-full opacity-0 pointer-events-none invisible'
+          )}
+        >
           <div className="grid grid-cols-5 h-14 px-2 items-center">
             <Link href="/" className="flex items-center justify-center h-full text-lab-pr">
               <Home className={cn('size-[26px]', pathname === '/' ? 'stroke-[2.5]' : 'stroke-[1.75] text-lab-sc')} />
