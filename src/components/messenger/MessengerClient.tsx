@@ -2508,19 +2508,21 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
   };
 
   return (
-    <div
-      className={cn(
-        'flex overflow-hidden bg-bg-pr w-full max-w-full h-full overscroll-none',
-        (isDraggingLeft || isDraggingRight) && 'select-none cursor-col-resize'
-      )}
-    >
-      {/* Desktop Far-Left Vertical Action Bar (100% PHP MessengerActionBar.vue parity) */}
-      <aside
+    <div className="w-full h-full flex justify-center bg-bg-pr overflow-hidden overscroll-none">
+      <div
         className={cn(
-          'w-16 shrink-0 h-full max-h-full bg-bg-pr flex-col items-center py-6 overflow-hidden select-none',
-          middleFullScreen ? 'hidden' : 'hidden md:flex'
+          'flex overflow-hidden bg-bg-pr w-full h-full overscroll-none',
+          !middleFullScreen && 'md:max-w-[1260px] xl:max-w-[1300px] md:border-x md:border-bord-pr',
+          (isDraggingLeft || isDraggingRight) && 'select-none cursor-col-resize'
         )}
       >
+        {/* Desktop Far-Left Vertical Action Bar (100% PHP MessengerActionBar.vue parity) */}
+        <aside
+          className={cn(
+            'w-16 shrink-0 h-full max-h-full bg-bg-pr border-r border-bord-card flex-col items-center py-6 overflow-hidden select-none',
+            middleFullScreen ? 'hidden' : 'hidden md:flex'
+          )}
+        >
         <Link href="/" title={appName} className="flex justify-center mb-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={logoSrc} alt={appName} className="h-7 object-contain" />
@@ -4712,44 +4714,44 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
         </div>
       </Modal>
 
-      {/* Mobile/Tablet Group Info & Management Modal */}
+      {/* Mobile/Tablet Group Info Right Drawer (no centered modal; matches desktop right panel) */}
       {activeChat?.type === 'group' && groupInfoOpen && !joinPreviewStatus && (
-        <div className="lg:hidden">
-          <Modal
-            open={groupInfoOpen}
-            onClose={() => setGroupInfoOpen(false)}
-            title={activeChat.group?.name || 'Group Info'}
-          >
-            <div className="-m-4 max-h-[75dvh] overflow-y-auto">
-              <GroupInfoPanel
-                key={activeChat.id}
-                chat={activeChat}
-                currentUserId={user.id}
-                myRole={myParticipantRole}
-                onlineUsers={onlineUsers}
-                pinnedCount={pinnedMessages.length}
-                messages={messages}
-                inviteUserQuery={inviteUserQuery}
-                inviteUserResults={inviteUserResults}
-                onInviteQueryChange={setInviteUserQuery}
-                onInviteUser={(uid) => void handleInviteToGroup(uid)}
-                onStartCall={(mode) => {
-                  setGroupInfoOpen(false);
-                  handleStartCall(mode);
-                }}
-                isArchived={isArchivedChat}
-                onToggleArchive={() => void handleChatAction(isArchivedChat ? 'unarchive' : 'archive')}
-                onLeaveGroup={() => void handleChatAction('leave_group')}
-                onDeleteGroup={() => void handleChatAction('delete')}
-                onOpenLightbox={(url) => setLightboxImageUrl(url)}
-                onRefresh={() => {
-                  void loadConversation(activeChat.id, '', true);
-                  void loadInbox();
-                }}
-                onClose={() => setGroupInfoOpen(false)}
-              />
-            </div>
-          </Modal>
+        <div
+          className="lg:hidden fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Group Information"
+        >
+          <div className="fixed inset-0" onClick={() => setGroupInfoOpen(false)} aria-hidden="true" />
+          <div className="relative z-10 h-full w-full max-w-sm bg-bg-pr border-l border-bord-pr shadow-2xl pt-safe pb-safe overflow-hidden">
+            <GroupInfoPanel
+              key={activeChat.id}
+              chat={activeChat}
+              currentUserId={user.id}
+              myRole={myParticipantRole}
+              onlineUsers={onlineUsers}
+              pinnedCount={pinnedMessages.length}
+              messages={messages}
+              inviteUserQuery={inviteUserQuery}
+              inviteUserResults={inviteUserResults}
+              onInviteQueryChange={setInviteUserQuery}
+              onInviteUser={(uid) => void handleInviteToGroup(uid)}
+              onStartCall={(mode) => {
+                setGroupInfoOpen(false);
+                handleStartCall(mode);
+              }}
+              isArchived={isArchivedChat}
+              onToggleArchive={() => void handleChatAction(isArchivedChat ? 'unarchive' : 'archive')}
+              onLeaveGroup={() => void handleChatAction('leave_group')}
+              onDeleteGroup={() => void handleChatAction('delete')}
+              onOpenLightbox={(url) => setLightboxImageUrl(url)}
+              onRefresh={() => {
+                void loadConversation(activeChat.id, '', true);
+                void loadInbox();
+              }}
+              onClose={() => setGroupInfoOpen(false)}
+            />
+          </div>
         </div>
       )}
 
@@ -4871,55 +4873,55 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
         </form>
       </Modal>
 
-      {/* Mobile/Tablet Direct Chat Info Sheet Modal (Responsive Parity with Desktop 3rd Column) */}
-      {activeChat?.type === 'direct' && interlocutor && (
-        <div className="lg:hidden">
-          <Modal
-            open={directInfoOpen}
-            onClose={() => setDirectInfoOpen(false)}
-            title="Conversation Info"
-          >
-            <div className="max-h-[80vh] overflow-y-auto">
-              <DirectProfilePanel
-                user={{
-                  _id: interlocutor._id,
-                  username: interlocutor.username,
-                  firstName: interlocutor.firstName,
-                  lastName: interlocutor.lastName,
-                  avatar: interlocutor.avatar,
-                  verified: interlocutor.verified,
-                  lastActive: interlocutor.lastActive,
-                }}
-                isOnline={interlocutorOnline}
-                messages={messages}
-                locale={locale}
-                isArchived={isArchivedChat}
-                isMuted={chatMuted}
-                onToggleMute={() => setChatMuted((prev) => !prev)}
-                onStartCall={(mode) => {
-                  setDirectInfoOpen(false);
-                  handleStartCall(mode);
-                }}
-                onOpenSearch={() => {
-                  setDirectInfoOpen(false);
-                  setThreadSearchOpen(true);
-                }}
-                onOpenTip={() => {
-                  setDirectInfoOpen(false);
-                  setTipDirectUserModalOpen(true);
-                }}
-                onChatAction={(action) => {
-                  setDirectInfoOpen(false);
-                  void handleChatAction(action);
-                }}
-                onOpenLightbox={(url) => {
-                  setDirectInfoOpen(false);
-                  setLightboxImageUrl(url);
-                }}
-                onClose={() => setDirectInfoOpen(false)}
-              />
-            </div>
-          </Modal>
+      {/* Mobile/Tablet Direct Chat Info Right Drawer (no Conversation Info modal; matches desktop right panel) */}
+      {activeChat?.type === 'direct' && directInfoOpen && interlocutor && (
+        <div
+          className="lg:hidden fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Information"
+        >
+          <div className="fixed inset-0" onClick={() => setDirectInfoOpen(false)} aria-hidden="true" />
+          <div className="relative z-10 h-full w-full max-w-sm bg-bg-pr border-l border-bord-pr shadow-2xl pt-safe pb-safe overflow-hidden">
+            <DirectProfilePanel
+              user={{
+                _id: interlocutor._id,
+                username: interlocutor.username,
+                firstName: interlocutor.firstName,
+                lastName: interlocutor.lastName,
+                avatar: interlocutor.avatar,
+                verified: interlocutor.verified,
+                lastActive: interlocutor.lastActive,
+              }}
+              isOnline={interlocutorOnline}
+              messages={messages}
+              locale={locale}
+              isArchived={isArchivedChat}
+              isMuted={chatMuted}
+              onToggleMute={() => setChatMuted((prev) => !prev)}
+              onStartCall={(mode) => {
+                setDirectInfoOpen(false);
+                handleStartCall(mode);
+              }}
+              onOpenSearch={() => {
+                setDirectInfoOpen(false);
+                setThreadSearchOpen(true);
+              }}
+              onOpenTip={() => {
+                setDirectInfoOpen(false);
+                setTipDirectUserModalOpen(true);
+              }}
+              onChatAction={(action) => {
+                setDirectInfoOpen(false);
+                void handleChatAction(action);
+              }}
+              onOpenLightbox={(url) => {
+                setDirectInfoOpen(false);
+                setLightboxImageUrl(url);
+              }}
+              onClose={() => setDirectInfoOpen(false)}
+            />
+          </div>
         </div>
       )}
 
@@ -5241,6 +5243,7 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
         initialIndex={lightboxInitialIndex}
         albumName={activeTitle}
       />
+      </div>
     </div>
   );
 }

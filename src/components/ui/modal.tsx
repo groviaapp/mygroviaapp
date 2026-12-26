@@ -14,6 +14,7 @@ interface ModalProps {
   maxWidthClass?: string;
   bodyClassName?: string;
   zIndexClass?: string;
+  overlayClassName?: string;
 }
 
 export function Modal({
@@ -25,6 +26,7 @@ export function Modal({
   maxWidthClass = 'max-w-lg',
   bodyClassName,
   zIndexClass = 'z-[110]',
+  overlayClassName,
 }: ModalProps) {
   React.useEffect(() => {
     if (!open) return;
@@ -41,7 +43,8 @@ export function Modal({
     <div
       className={cn(
         'fixed inset-0 flex items-center justify-center pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] sm:p-4 bg-black/55 backdrop-blur-xs overflow-x-hidden',
-        zIndexClass
+        zIndexClass,
+        overlayClassName
       )}
     >
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
