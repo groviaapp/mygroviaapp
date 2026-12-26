@@ -9,27 +9,38 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Copy,
   ExternalLink,
   FastForward,
   Film,
   Heart,
   Loader2,
   MessageCircle,
+  MoreHorizontal,
   Play,
   Plus,
   Send,
   Share2,
+  Smile,
   Star,
-  Tv,
+  User as UserIcon,
   Users,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
 import { SerializedPost } from '@/components/feed/PostCard';
+import { WhoReactedModal } from '@/components/feed/WhoReactedModal';
 import { Avatar } from '@/components/ui/avatar';
 import { BackButton } from '@/components/ui/back-button';
 import { Button } from '@/components/ui/button';
+import {
+  FloatingReactionBar,
+  getNovaReactionById,
+  NOVA_REACTIONS,
+  NovaReactionDef,
+  NovaReactionIcon,
+} from '@/components/ui/reaction-picker';
 import { useBottomSheetDrag } from '@/components/mobile/useBottomSheetDrag';
 import { useApp } from '@/components/providers/AppContext';
 import { useToast } from '@/components/providers/ToastProvider';
@@ -192,6 +203,14 @@ function ReelSlide({
   const [paused, setPaused] = useState(false);
   const [playing, setPlaying] = useState(hasWarmAdopted);
   const [buffering, setBuffering] = useState(!hasWarmAdopted);
+  const [isLandscape, setIsLandscape] = useState<boolean>(() =>
+    Boolean(
+      adoptedVideoEl &&
+        adoptedVideoEl.videoWidth > 0 &&
+        adoptedVideoEl.videoHeight > 0 &&
+        adoptedVideoEl.videoWidth > adoptedVideoEl.videoHeight * 1.08
+    )
+  );
   const [fastForward, setFastForward] = useState(false);
   const [heartBurst, setHeartBurst] = useState(false);
   const [progress, setProgress] = useState(() => {
@@ -203,9 +222,60 @@ function ReelSlide({
   const [captionExpanded, setCaptionExpanded] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
 
-  const [liked, setLiked] = useState(Boolean(post.viewerReactions?.includes(LOVE_REACTION_ID)));
-  const [likesCount, setLikesCount] = useState(post.reactionsCount || 0);
+  const [viewerReactions, setViewerReactions] = useState<string[]>(post.viewerReactions || []);
+  const [reactionsCount, setReactionsCount] = useState(post.reactionsCount || 0);
+  const [reactionBarOpen, setReactionBarOpen] = useState(false);
+  const [whoReactedOpen, setWhoReactedOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const reactionWrapRef = useRef<HTMLDivElement>(null);
+  const reactionHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const menuWrapRef = useRef<HTMLDivElement>(null);
   const [bookmarked, setBookmarked] = useState(Boolean(post.isBookmarked));
+
+  const activeReaction: NovaReactionDef | null =
+    viewerReactions.length > 0
+      ? getNovaReactionById(viewerReactions[0]) || NOVA_REACTIONS[0]
+      : null;
+
+  const openReactionBar = useCallback(() => {
+    if (reactionHideTimerRef.current) {
+      clearTimeout(reactionHideTimerRef.current);
+      reactionHideTimerRef.current = null;
+    }
+    setReactionBarOpen(true);
+  }, []);
+
+  const scheduleCloseReactionBar = useCallback(() => {
+    if (reactionHideTimerRef.current) clearTimeout(reactionHideTimerRef.current);
+    reactionHideTimerRef.current = setTimeout(() => {
+      setReactionBarOpen(false);
+    }, 200);
+  }, []);
+
+  useEffect(() => {
+    if (!reactionBarOpen && !menuOpen) return;
+    const onDocDown = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Node;
+      if (reactionBarOpen && reactionWrapRef.current && !reactionWrapRef.current.contains(target)) {
+        setReactionBarOpen(false);
+      }
+      if (menuOpen && menuWrapRef.current && !menuWrapRef.current.contains(target)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocDown);
+    document.addEventListener('touchstart', onDocDown, { passive: true });
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      document.removeEventListener('touchstart', onDocDown);
+    };
+  }, [reactionBarOpen, menuOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (reactionHideTimerRef.current) clearTimeout(reactionHideTimerRef.current);
+    };
+  }, []);
 
   const videoMedia = post.media?.find((m) => m.type === 'video');
   const videoSrc = resolveMediaUrl(videoMedia?.publicUrl || videoMedia?.url) || '';
@@ -276,6 +346,9 @@ function ReelSlide({
       setPlaying(true);
       setBuffering(false);
     }
+    if (el.videoWidth > 0 && el.videoHeight > 0) {
+      setIsLandscape(el.videoWidth > el.videoHeight * 1.08);
+    }
 
     // Some browsers briefly pause a <video> during appendChild; resume immediately on the same tick
     if (isActive && !paused && el.paused) {
@@ -292,6 +365,11 @@ function ReelSlide({
       }
     }
 
+    const handleLoadedMeta = () => {
+      if (el.videoWidth > 0 && el.videoHeight > 0) {
+        setIsLandscape(el.videoWidth > el.videoHeight * 1.08);
+      }
+    };
     const handleCanPlay = () => {
       setBuffering(false);
       if (el.readyState >= 2) setPlaying(true);
@@ -309,12 +387,14 @@ function ReelSlide({
       }
     };
 
+    el.addEventListener('loadedmetadata', handleLoadedMeta);
     el.addEventListener('canplay', handleCanPlay);
     el.addEventListener('playing', handlePlaying);
     el.addEventListener('waiting', handleWaiting);
     el.addEventListener('timeupdate', handleTimeUpdate);
 
     return () => {
+      el.removeEventListener('loadedmetadata', handleLoadedMeta);
       el.removeEventListener('canplay', handleCanPlay);
       el.removeEventListener('playing', handlePlaying);
       el.removeEventListener('waiting', handleWaiting);
@@ -358,24 +438,74 @@ function ReelSlide({
     vid.muted = muted || autoplayBlocked;
   }, [getVideoEl, muted, autoplayBlocked]);
 
-  async function triggerLike(forceLike = false) {
+  // Desktop Spacebar toggles play/pause on the active slide cleanly
+  useEffect(() => {
+    if (!isActive) return;
+    const onSpace = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement)?.isContentEditable) {
+        return;
+      }
+      if (e.key === ' ' || e.code === 'Space') {
+        e.preventDefault();
+        const vid = getVideoEl();
+        if (!vid) return;
+        if (vid.paused) {
+          setPaused(false);
+          vid.play().catch(() => undefined);
+        } else {
+          setPaused(true);
+          vid.pause();
+        }
+      }
+    };
+    window.addEventListener('keydown', onSpace);
+    return () => window.removeEventListener('keydown', onSpace);
+  }, [isActive, getVideoEl]);
+
+  async function triggerReaction(
+    unifiedId?: string,
+    nativeSymbol?: string,
+    forceKeep = false
+  ) {
     if (!user) {
       onNavigateAway?.();
       router.push('/auth/login');
       return;
     }
-    if (forceLike && liked) return;
-    const prevLiked = liked;
-    setLiked(!prevLiked);
-    setLikesCount((c) => Math.max(0, c + (prevLiked ? -1 : 1)));
+    setReactionBarOpen(false);
+    const prevReactions = viewerReactions;
+    const prevCount = reactionsCount;
+    const currentId = prevReactions[0] || null;
+    const targetId = unifiedId || currentId || NOVA_REACTIONS[0].unifiedId;
+    const targetDef = getNovaReactionById(targetId) || NOVA_REACTIONS[0];
+    const targetSym = nativeSymbol || targetDef.nativeSymbol;
+
+    if (forceKeep && currentId) return;
+
+    const isRemoving = currentId === targetId && !forceKeep;
+    const isSwitching = Boolean(currentId && currentId !== targetId);
+
+    setViewerReactions(isRemoving ? [] : [targetId]);
+    setReactionsCount((c) => {
+      if (isRemoving) return Math.max(0, c - 1);
+      if (isSwitching) return c;
+      return c + 1;
+    });
+
     try {
-      await apiFetch(`/posts/${post.id}/react`, {
+      const res = await apiFetch<{
+        reactionsCount?: number;
+        viewerReactions?: string[];
+      }>(`/posts/${post.id}/react`, {
         method: 'POST',
-        json: { action: 'react', unifiedId: LOVE_REACTION_ID, nativeSymbol: '❤️' },
+        json: { action: 'react', unifiedId: targetId, nativeSymbol: targetSym },
       });
+      if (typeof res.reactionsCount === 'number') setReactionsCount(res.reactionsCount);
+      if (Array.isArray(res.viewerReactions)) setViewerReactions(res.viewerReactions);
     } catch (err) {
-      setLiked(prevLiked);
-      setLikesCount((c) => Math.max(0, c + (prevLiked ? 1 : -1)));
+      setViewerReactions(prevReactions);
+      setReactionsCount(prevCount);
       error('Could not react', err instanceof Error ? err.message : undefined);
     }
   }
@@ -422,6 +552,7 @@ function ReelSlide({
   // TikTok / Social-Node gestures: tap = play/pause, double-tap = heart, hold = 2x speed
   // Tracks movement so fast vertical swipes never accidentally pause or trigger 2x speed
   function handlePointerDown(e: React.PointerEvent) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     pointerOriginRef.current = { x: e.clientX, y: e.clientY, moved: false };
     if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
     holdTimerRef.current = setTimeout(() => {
@@ -445,6 +576,7 @@ function ReelSlide({
   }
 
   function handlePointerUp(e: React.PointerEvent) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     const origin = pointerOriginRef.current;
     pointerOriginRef.current = null;
     if (holdTimerRef.current) {
@@ -466,7 +598,13 @@ function ReelSlide({
       lastTapRef.current = 0;
       setHeartBurst(true);
       setTimeout(() => setHeartBurst(false), 650);
-      void triggerLike(true);
+      void triggerReaction(LOVE_REACTION_ID, '❤️', true);
+      // Restore playback if the first click of a desktop double-click paused it
+      const vid = getVideoEl();
+      if (vid && vid.paused) {
+        setPaused(false);
+        vid.play().catch(() => undefined);
+      }
       return;
     }
     lastTapRef.current = now;
@@ -480,6 +618,16 @@ function ReelSlide({
       setPaused(true);
       vid.pause();
     }
+  }
+
+  function handleScrubProgress(e: React.MouseEvent<HTMLDivElement>) {
+    e.stopPropagation();
+    const vid = getVideoEl();
+    if (!vid || !vid.duration || !Number.isFinite(vid.duration)) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    vid.currentTime = pct * vid.duration;
+    setProgress(pct * 100);
   }
 
   function handlePointerLeave() {
@@ -499,8 +647,8 @@ function ReelSlide({
 
   return (
     <section className="relative flex h-full w-full snap-start snap-always items-center justify-center lg:gap-4">
-      {/* Video Frame matching Social-Node Nova & TikTok */}
-      <div className="absolute inset-0 overflow-hidden bg-black lg:relative lg:inset-auto lg:aspect-[9/16] lg:h-[calc(100%-2rem)] lg:max-w-[calc(100%-4.5rem)] lg:rounded-2xl lg:shadow-2xl">
+      {/* Exact Social-Node Nova Desktop 9:16 Centered Video Frame */}
+      <div className="absolute inset-0 overflow-hidden bg-black lg:relative lg:inset-auto lg:aspect-[9/16] lg:h-[calc(100%-2rem)] lg:max-w-[calc(100%-4.5rem)] lg:rounded-2xl">
         {adoptedVideoEl ? (
           <div ref={adoptedSlotRef} className="pointer-events-none absolute inset-0 size-full bg-black" />
         ) : (
@@ -514,13 +662,17 @@ function ReelSlide({
               muted={muted || autoplayBlocked}
               preload={isActive || isNext ? 'auto' : 'metadata'}
               onLoadedMetadata={(e) => {
+                const v = e.currentTarget;
+                if (v.videoWidth > 0 && v.videoHeight > 0) {
+                  setIsLandscape(v.videoWidth > v.videoHeight * 1.08);
+                }
                 if (initialTime > 0.25 && !appliedInitialTimeRef.current) {
                   appliedInitialTimeRef.current = true;
-                  const d = e.currentTarget.duration;
+                  const d = v.duration;
                   const seekTo =
                     Number.isFinite(d) && d > 0.5 ? Math.min(initialTime, d - 0.25) : initialTime;
                   try {
-                    e.currentTarget.currentTime = Math.max(0, seekTo);
+                    v.currentTime = Math.max(0, seekTo);
                   } catch {
                     // ignore seek error
                   }
@@ -660,6 +812,7 @@ function ReelSlide({
           {post.content && (
             <button
               type="button"
+              data-allow-wheel-scroll={captionExpanded ? 'true' : undefined}
               onClick={() => setCaptionExpanded((v) => !v)}
               className={`pointer-events-auto text-left text-par-s text-white/95 drop-shadow-sm cursor-pointer ${
                 captionExpanded ? 'max-h-[40dvh] overflow-y-auto' : 'line-clamp-2'
@@ -670,32 +823,97 @@ function ReelSlide({
           )}
         </div>
 
-        {/* Bottom thin live playback progress bar */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-0.5 bg-white/25">
-          <div
-            className="h-full bg-white transition-[width] duration-150"
-            style={{ width: `${progress}%` }}
-          />
+        {/* Bottom scrubbable playback progress bar */}
+        <div
+          onClick={handleScrubProgress}
+          role="slider"
+          aria-label="Video progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(progress)}
+          className="group/progress absolute inset-x-0 bottom-0 z-30 flex h-3.5 items-end cursor-pointer"
+        >
+          <div className="w-full h-0.5 group-hover/progress:h-1.5 bg-white/25 transition-all">
+            <div
+              className="h-full bg-white transition-[width] duration-150"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
         </div>
       </div>
 
-      {/* External Right Action Rail */}
-      <div className="absolute right-2 bottom-[calc(env(safe-area-inset-bottom)+1.25rem)] z-20 flex flex-col items-center gap-3.5 text-center text-cap-s font-medium text-white lg:static lg:mb-4 lg:self-end">
-        {/* Like */}
-        <div className="flex flex-col items-center gap-1">
+      {/* External Right Action Rail matching Social-Node Nova (__feeds_reel.ejs) */}
+      <div className="absolute right-2 bottom-[calc(env(safe-area-inset-bottom)+1.25rem)] z-20 flex flex-col items-center gap-3 text-center text-xs font-medium text-white lg:static lg:mb-4 lg:self-end">
+        {/* Nova Floating Reactions + clickable reaction count */}
+        <div className="flex flex-col items-center gap-0.5">
+          <div
+            ref={reactionWrapRef}
+            className="relative inline-flex items-center justify-center"
+            onMouseEnter={() => {
+              if (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches) {
+                return;
+              }
+              openReactionBar();
+            }}
+            onMouseLeave={() => {
+              if (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches) {
+                return;
+              }
+              scheduleCloseReactionBar();
+            }}
+          >
+            {reactionBarOpen && (
+              <div className="absolute bottom-full right-0 pb-2 z-40">
+                <FloatingReactionBar
+                  activeId={activeReaction?.unifiedId || null}
+                  onMouseEnter={openReactionBar}
+                  onMouseLeave={scheduleCloseReactionBar}
+                  onSelect={(r) => void triggerReaction(r.unifiedId, r.nativeSymbol)}
+                />
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                const isTouch =
+                  typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+                if (isTouch && !activeReaction) {
+                  setReactionBarOpen((prev) => !prev);
+                  return;
+                }
+                void triggerReaction();
+              }}
+              aria-label={activeReaction ? `Remove ${activeReaction.title} reaction` : 'React'}
+              className="flex size-10 items-center justify-center rounded-full bg-black/35 transition-colors hover:bg-black/55 cursor-pointer lg:bg-white/10 lg:hover:bg-white/20"
+            >
+              {activeReaction ? (
+                <NovaReactionIcon
+                  unifiedId={activeReaction.unifiedId}
+                  nativeSymbol={activeReaction.nativeSymbol}
+                  size={24}
+                  className="size-6"
+                />
+              ) : (
+                <Smile className="size-5 text-white" />
+              )}
+            </button>
+          </div>
           <button
             type="button"
-            onClick={() => void triggerLike(false)}
-            aria-label={liked ? 'Unlike' : 'Like'}
-            className="flex size-10 items-center justify-center rounded-full bg-black/35 transition-colors hover:bg-black/55 cursor-pointer lg:bg-white/10 lg:hover:bg-white/20"
+            onClick={() => {
+              if (reactionsCount > 0) setWhoReactedOpen(true);
+            }}
+            className="cursor-pointer text-white drop-shadow-sm hover:underline"
+            aria-label={`${reactionsCount} reactions`}
           >
-            <Heart className={`size-5 ${liked ? 'fill-red-500 text-red-500' : 'text-white'}`} />
+            {abbreviateNumber(reactionsCount)}
           </button>
-          <span className="drop-shadow-sm">{abbreviateNumber(likesCount)}</span>
         </div>
 
         {/* Comments drawer trigger */}
-        <div className="flex flex-col items-center gap-1">
+        <div className="flex flex-col items-center gap-0.5">
           <button
             type="button"
             onClick={() => onOpenComments(post)}
@@ -708,7 +926,7 @@ function ReelSlide({
         </div>
 
         {/* Share */}
-        <div className="flex flex-col items-center gap-1">
+        <div className="flex flex-col items-center gap-0.5">
           <button
             type="button"
             onClick={handleShare}
@@ -730,18 +948,72 @@ function ReelSlide({
           <Bookmark className={`size-5 ${bookmarked ? 'fill-white text-white' : 'text-white'}`} />
         </button>
 
-        {/* Open full publication */}
-        {post.hashId && (
-          <Link
-            href={`/publication/${post.hashId}`}
-            onClick={onNavigateAway}
-            aria-label="Open publication"
-            className="flex size-10 items-center justify-center rounded-full bg-black/35 transition-colors hover:bg-black/55 lg:bg-white/10 lg:hover:bg-white/20"
+        {/* More Menu matching Social-Node Nova (__feeds_reel.ejs menu) */}
+        <div ref={menuWrapRef} className="relative">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setMenuOpen((prev) => !prev);
+            }}
+            aria-label="More options"
+            className="flex size-10 items-center justify-center rounded-full bg-black/35 transition-colors hover:bg-black/55 cursor-pointer lg:bg-white/10 lg:hover:bg-white/20"
           >
-            <ExternalLink className="size-4 text-white" />
-          </Link>
-        )}
+            <MoreHorizontal className="size-5 text-white" />
+          </button>
+
+          {menuOpen && (
+            <div className="absolute bottom-full right-0 mb-2 w-48 rounded-2xl border border-white/15 bg-neutral-900/95 backdrop-blur-md py-1.5 shadow-2xl text-left z-40">
+              {post.hashId && (
+                <Link
+                  href={`/publication/${post.hashId}`}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onNavigateAway?.();
+                  }}
+                  className="flex items-center gap-2.5 px-3.5 py-2 text-par-s font-medium text-white hover:bg-white/10 transition-colors"
+                >
+                  <ExternalLink className="size-4 text-white/75 shrink-0" />
+                  <span>Open publication</span>
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  const url = `${window.location.origin}/publication/${post.hashId}`;
+                  navigator.clipboard?.writeText(url).then(() => success('Reel link copied'));
+                }}
+                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-par-s font-medium text-white hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <Copy className="size-4 text-white/75 shrink-0" />
+                <span>Copy link</span>
+              </button>
+              {post.author?.username && (
+                <Link
+                  href={`/@${post.author.username}`}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onNavigateAway?.();
+                  }}
+                  className="flex items-center gap-2.5 px-3.5 py-2 text-par-s font-medium text-white hover:bg-white/10 transition-colors"
+                >
+                  <UserIcon className="size-4 text-white/75 shrink-0" />
+                  <span className="truncate">View profile</span>
+                </Link>
+              )}
+            </div>
+          )}
+        </div>
       </div>
+
+      {whoReactedOpen && (
+        <WhoReactedModal
+          open={whoReactedOpen}
+          onClose={() => setWhoReactedOpen(false)}
+          postId={post.id}
+        />
+      )}
     </section>
   );
 }
@@ -1170,19 +1442,50 @@ export function ReelsStream({
     [reels.length]
   );
 
-  // Desktop keyboard navigation (ArrowUp / ArrowDown / M / Escape in overlay mode)
+  // Desktop mouse wheel / trackpad one-notch-per-reel smooth navigation
+  const wheelLockUntilRef = useRef<number>(0);
+  useEffect(() => {
+    const root = streamRef.current;
+    if (!root || reels.length <= 1) return;
+
+    const onWheel = (e: WheelEvent) => {
+      // Allow native scrolling inside expanded captions or nested scrollable elements
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-allow-wheel-scroll="true"]')) return;
+      if (Math.abs(e.deltaY) < 16 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+
+      e.preventDefault();
+      const now = performance.now();
+      if (now < wheelLockUntilRef.current) return;
+      wheelLockUntilRef.current = now + 380;
+
+      const direction = e.deltaY > 0 ? 1 : -1;
+      const nextIdx = Math.max(0, Math.min(reels.length - 1, activeIndexRef.current + direction));
+      if (nextIdx !== activeIndexRef.current) {
+        const slideEl = slideRefs.current[nextIdx];
+        if (slideEl) {
+          slideEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }
+    };
+
+    root.addEventListener('wheel', onWheel, { passive: false });
+    return () => root.removeEventListener('wheel', onWheel);
+  }, [reels.length]);
+
+  // Desktop keyboard navigation (ArrowUp / ArrowDown / PageUp / PageDown / M / Escape in overlay mode)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement)?.isContentEditable) return;
       if (e.key === 'Escape' && overlayMode && onClose) {
         e.preventDefault();
         if (commentsPost) setCommentsPost(null);
         else onClose();
-      } else if (e.key === 'ArrowDown') {
+      } else if (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key.toLowerCase() === 'j') {
         e.preventDefault();
         scrollToIndex(activeIndex + 1);
-      } else if (e.key === 'ArrowUp') {
+      } else if (e.key === 'ArrowUp' || e.key === 'PageUp' || e.key.toLowerCase() === 'k') {
         e.preventDefault();
         scrollToIndex(activeIndex - 1);
       } else if (e.key.toLowerCase() === 'm') {
@@ -1283,18 +1586,18 @@ export function ReelsStream({
 
   return (
     <div className="relative flex h-dvh w-full overflow-hidden bg-black text-white">
-      {/* Desktop Left Sidebar matching Social-Node Nova & TikTok */}
-      <aside className="hidden w-56 shrink-0 flex-col gap-1 border-r border-white/10 p-3 lg:flex">
+      {/* Desktop Left Sidebar matching Social-Node Nova (reels.ejs) */}
+      <aside className="hidden w-56 shrink-0 flex-col gap-1 p-3 lg:flex">
         <div className="mb-3 flex items-center gap-2">
           {renderBackControl('size-10 ml-0 text-white hover:bg-white/10')}
-          <h1 className="text-title-3 font-bold text-white">Reels</h1>
+          <h1 className="text-xl font-bold text-white">Reels</h1>
         </div>
 
         <button
           type="button"
           onClick={() => handleSelectTab('for_you')}
-          className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-par-s font-semibold text-white transition-colors cursor-pointer ${
-            tab === 'for_you' ? 'bg-white/12' : 'hover:bg-white/10 text-white/75'
+          className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10 cursor-pointer ${
+            tab === 'for_you' ? 'bg-white/10' : ''
           }`}
         >
           <Star className="size-5 shrink-0" />
@@ -1304,32 +1607,13 @@ export function ReelsStream({
         <button
           type="button"
           onClick={() => handleSelectTab('following')}
-          className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-par-s font-semibold text-white transition-colors cursor-pointer ${
-            tab === 'following' ? 'bg-white/12' : 'hover:bg-white/10 text-white/75'
+          className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10 cursor-pointer ${
+            tab === 'following' ? 'bg-white/10' : ''
           }`}
         >
           <Users className="size-5 shrink-0" />
           <span className="truncate">Following</span>
         </button>
-
-        <div className="my-2 h-px bg-white/10" />
-
-        <Link
-          href="/watch"
-          onClick={onClose}
-          className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-par-s font-semibold text-white/80 hover:bg-white/10 hover:text-white transition-colors"
-        >
-          <Tv className="size-5 shrink-0" />
-          <span className="truncate">Videos</span>
-        </Link>
-        <Link
-          href="/new/post"
-          onClick={onClose}
-          className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-par-s font-semibold text-white/80 hover:bg-white/10 hover:text-white transition-colors"
-        >
-          <Plus className="size-5 shrink-0" />
-          <span className="truncate">Upload Reel</span>
-        </Link>
       </aside>
 
       {/* Main Reels Stage */}
@@ -1496,7 +1780,7 @@ export function ReelsStream({
             style={commentsSheetDrag.sheetStyle}
             role="dialog"
             aria-label="Comments"
-            className="fixed inset-x-0 bottom-0 z-40 flex h-[72dvh] flex-col rounded-t-3xl bg-bg-pr pb-safe text-lab-pr shadow-2xl lg:static lg:z-auto lg:h-full lg:w-[25rem] lg:shrink-0 lg:rounded-none lg:border-l lg:border-bord-pr lg:pb-0"
+            className="fixed inset-x-0 bottom-0 z-40 flex h-[72dvh] flex-col rounded-t-3xl bg-bg-pr pb-safe text-lab-pr shadow-2xl lg:static lg:z-auto lg:h-full lg:w-[26rem] lg:shrink-0 lg:rounded-none lg:border-l lg:border-bord-pr lg:pb-0"
           >
             <div
               {...commentsSheetDrag.handleProps}
@@ -1505,11 +1789,11 @@ export function ReelsStream({
               <div className="flex justify-center pt-2.5 pb-0.5 lg:hidden cursor-grab active:cursor-grabbing">
                 <span className="h-1 w-10 rounded-full bg-bord-pr" aria-hidden="true" />
               </div>
-              <div className="flex items-center justify-between gap-2 px-5 py-3">
-                <h2 className="text-par-l font-bold text-lab-pr">
+              <div className="flex items-center justify-between gap-2 px-5 py-2.5">
+                <h2 className="text-par-l font-semibold text-lab-pr">
                   Comments{' '}
-                  <span className="text-lab-sc font-medium">
-                    ({commentsPost.commentsCount || 0})
+                  <span className="text-lab-sc font-normal">
+                    {commentsPost.commentsCount || 0}
                   </span>
                 </h2>
                 <button

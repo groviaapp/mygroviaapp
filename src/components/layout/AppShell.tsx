@@ -219,10 +219,17 @@ export function AppShell({
     };
   }, [router]);
 
-  // Exact ApplicationNavbar.vue order & items
+  // Exact ApplicationNavbar.vue order & items (+ direct Videos link matching mobile bottom nav)
   const navItems = [
     { id: 'nav-home', href: '/', label: dict.nav.home, icon: Home, show: true },
     { id: 'nav-explore', href: '/explore', label: dict.nav.explore, icon: Hash, show: true },
+    {
+      id: 'nav-videos',
+      href: '/watch',
+      label: 'Videos',
+      icon: Tv,
+      show: features?.watch !== false,
+    },
     {
       id: 'nav-notifications',
       href: '/notifications',
@@ -611,15 +618,6 @@ export function AppShell({
                               >
                                 <Film className="size-4 text-lab-sc shrink-0" />
                                 <span>Reels</span>
-                              </Link>
-                            )}
-                            {features?.watch !== false && (
-                              <Link
-                                href="/watch"
-                                className="flex items-center gap-3 px-3.5 py-2 text-par-n font-medium text-lab-pr hover:bg-fill-qt transition-colors"
-                              >
-                                <Tv className="size-4 text-lab-sc shrink-0" />
-                                <span>Videos</span>
                               </Link>
                             )}
                             {features?.liveStreaming !== false && (
