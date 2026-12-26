@@ -4,9 +4,11 @@ import { getOptionalAuth } from '@/lib/auth/session';
 import { apiError, apiSuccess, ForbiddenError, NotFoundError } from '@/lib/api-response';
 import { User } from '@/models/User';
 import { Block, Follow, Mute } from '@/models/SocialGraph';
+import { MeritAward, VirtualGiftLog } from '@/models/Monetization';
 import { FollowStatus, UserStatus } from '@/types/enums';
 import { isObjectIdLike } from '@/lib/hashids';
 import { resolveMediaUrl } from '@/lib/media-url';
+import { computeMeritLevel, evaluateAchievementBadges } from '@/lib/merits';
 
 export async function GET(
   req: NextRequest,
@@ -96,6 +98,41 @@ export async function GET(
       );
     }
 
+    const [receivedMerits, meritsGivenCount, giftsSentCount] = await Promise.all([
+      MeritAward.find({ recipientId: target._id })
+        .select('badgeCode badgeName badgeEmoji points')
+        .lean(),
+      MeritAward.countDocuments({ senderId: target._id }),
+      VirtualGiftLog.countDocuments({ senderId: target._id }),
+    ]);
+
+    const meritPoints = receivedMerits.reduce((sum, m) => sum + Number(m.points || 0), 0);
+    const meritLevel = computeMeritLevel(meritPoints);
+    const meritGroupMap = new Map<string, { code: string; name: string; emoji: string; count: number; points: number }>();
+    for (const m of receivedMerits) {
+      const prev = meritGroupMap.get(m.badgeCode);
+      if (prev) {
+        prev.count += 1;
+        prev.points += Number(m.points || 0);
+      } else {
+        meritGroupMap.set(m.badgeCode, {
+          code: m.badgeCode,
+          name: m.badgeName,
+          emoji: m.badgeEmoji,
+          count: 1,
+          points: Number(m.points || 0),
+        });
+      }
+    }
+    const unlockedBadges = evaluateAchievementBadges({
+      publicationsCount: target.publicationsCount || 0,
+      followersCount: target.followersCount || 0,
+      verified: Boolean(target.verified),
+      meritPoints,
+      meritsGivenCount,
+      giftsSentCount,
+    }).filter((b) => b.unlocked);
+
     return apiSuccess({
       id: String(target._id),
       username: target.username,
@@ -113,6 +150,21 @@ export async function GET(
       followersCount: target.followersCount,
       followingCount: target.followingCount,
       socialLinks: target.socialLinks || [],
+      meritSummary: {
+        totalPoints: meritPoints,
+        awardsCount: receivedMerits.length,
+        level: meritLevel,
+        topMerits: Array.from(meritGroupMap.values())
+          .sort((a, b) => b.points - a.points)
+          .slice(0, 6),
+        unlockedBadges: unlockedBadges.map((b) => ({
+          code: b.code,
+          name: b.name,
+          description: b.description,
+          emoji: b.emoji,
+          accentColor: b.accentColor,
+        })),
+      },
       email: canSee(Boolean(priv?.emailPrivacy)) ? target.email : null,
       phone: canSee(Boolean(priv?.phonePrivacy)) ? target.phone : null,
       country: canSee(Boolean(priv?.countryPrivacy)) ? target.country : null,

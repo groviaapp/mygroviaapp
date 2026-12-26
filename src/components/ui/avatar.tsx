@@ -113,14 +113,6 @@ export function Avatar({
           className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-green-900 ring-2 ring-bg-pr"
         />
       )}
-      {verified && (
-        <span
-          title="Verified"
-          className="absolute -bottom-0.5 -right-0.5 h-4 w-4 rounded-full bg-brand-900 text-white flex items-center justify-center ring-2 ring-bg-pr"
-        >
-          <Check className="h-2.5 w-2.5 stroke-[3]" />
-        </span>
-      )}
     </div>
   );
 }

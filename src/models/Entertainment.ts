@@ -91,9 +91,15 @@ export interface IDatingProfileDocument extends Document {
   age: number;
   gender: 'male' | 'female' | 'other';
   interestedIn: 'everyone' | 'male' | 'female';
+  lookingFor: 'relationship' | 'casual' | 'friends' | 'networking' | 'open';
+  occupation: string;
+  minAge: number;
+  maxAge: number;
   city: string;
+  country: string;
   bio: string;
   interests: string[];
+  photos: string[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -105,9 +111,19 @@ const DatingProfileSchema = new Schema<IDatingProfileDocument>(
     age: { type: Number, required: true, min: 18, max: 99 },
     gender: { type: String, enum: ['male', 'female', 'other'], default: 'other' },
     interestedIn: { type: String, enum: ['everyone', 'male', 'female'], default: 'everyone' },
+    lookingFor: {
+      type: String,
+      enum: ['relationship', 'casual', 'friends', 'networking', 'open'],
+      default: 'open',
+    },
+    occupation: { type: String, default: '', trim: true, maxlength: 100 },
+    minAge: { type: Number, default: 18, min: 18, max: 99 },
+    maxAge: { type: Number, default: 60, min: 18, max: 99 },
     city: { type: String, default: '', trim: true, maxlength: 100 },
+    country: { type: String, default: '', trim: true, maxlength: 100 },
     bio: { type: String, default: '', trim: true, maxlength: 600 },
     interests: { type: [String], default: [] },
+    photos: { type: [String], default: [] },
   },
   { timestamps: true }
 );
@@ -119,7 +135,7 @@ export const DatingProfile: Model<IDatingProfileDocument> =
 export interface IDatingSwipeDocument extends Document {
   swiperId: Types.ObjectId;
   targetId: Types.ObjectId;
-  action: 'like' | 'pass';
+  action: 'like' | 'pass' | 'superlike';
   isMatch: boolean;
   chatId?: Types.ObjectId | null;
   createdAt: Date;
@@ -129,7 +145,7 @@ const DatingSwipeSchema = new Schema<IDatingSwipeDocument>(
   {
     swiperId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     targetId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    action: { type: String, enum: ['like', 'pass'], required: true },
+    action: { type: String, enum: ['like', 'pass', 'superlike'], required: true },
     isMatch: { type: Boolean, default: false, index: true },
     chatId: { type: Schema.Types.ObjectId, ref: 'Chat', default: null },
   },

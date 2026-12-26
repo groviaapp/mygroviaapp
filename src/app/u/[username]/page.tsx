@@ -6,6 +6,7 @@ import Link from 'next/link';
 import {
   ArrowLeft,
   AtSign,
+  Award,
   Ban,
   Briefcase,
   Calendar,
@@ -67,6 +68,31 @@ interface ProfileData {
   followersCount: number;
   followingCount: number;
   socialLinks?: Array<{ platform: string; url: string }>;
+  meritSummary?: {
+    totalPoints: number;
+    awardsCount: number;
+    level: {
+      tier: number;
+      name: string;
+      minPoints: number;
+      nextTierPoints: number | null;
+      progressPct: number;
+    };
+    topMerits: Array<{
+      code: string;
+      name: string;
+      emoji: string;
+      count: number;
+      points: number;
+    }>;
+    unlockedBadges: Array<{
+      code: string;
+      name: string;
+      description: string;
+      emoji: string;
+      accentColor: string;
+    }>;
+  };
   email?: string | null;
   phone?: string | null;
   country?: string | null;
@@ -114,6 +140,7 @@ export default function UserProfilePage() {
   const [reportOpen, setReportOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
+  const [badgesOpen, setBadgesOpen] = useState(false);
   const [sendingMessage, setSendingMessage] = useState(false);
   const [mediaLightbox, setMediaLightbox] = useState<{ url: string; label: string } | null>(null);
 
@@ -789,6 +816,58 @@ export default function UserProfilePage() {
               <span>{profile.publicationsCount === 1 ? 'Post' : 'Posts'}</span>
             </span>
           </div>
+
+          {/* Merits & Badges Showcase Strip */}
+          {profile.meritSummary && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setBadgesOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-brand-900/10 hover:bg-brand-900/15 px-2.5 py-1 text-cap-s font-semibold text-brand-900 transition-colors cursor-pointer"
+              >
+                <Award className="size-3.5 shrink-0" />
+                <span>
+                  Lv.{profile.meritSummary.level.tier} {profile.meritSummary.level.name}
+                </span>
+                {profile.meritSummary.totalPoints > 0 && (
+                  <span className="opacity-80">· {profile.meritSummary.totalPoints} pts</span>
+                )}
+              </button>
+              {profile.meritSummary.topMerits.slice(0, 3).map((m) => (
+                <button
+                  key={m.code}
+                  type="button"
+                  onClick={() => setBadgesOpen(true)}
+                  title={`${m.name} (×${m.count})`}
+                  className="inline-flex items-center gap-1 rounded-full border border-bord-pr bg-fill-qt/50 hover:bg-fill-qt px-2.5 py-1 text-cap-s font-medium text-lab-pr2 transition-colors cursor-pointer"
+                >
+                  <span>{m.emoji}</span>
+                  <span>{m.name}</span>
+                  {m.count > 1 && <span className="text-lab-sc">×{m.count}</span>}
+                </button>
+              ))}
+              {profile.meritSummary.unlockedBadges.slice(0, 3).map((b) => (
+                <button
+                  key={b.code}
+                  type="button"
+                  onClick={() => setBadgesOpen(true)}
+                  title={`${b.name}: ${b.description}`}
+                  className="inline-flex items-center gap-1 rounded-full border border-bord-pr bg-bg-pr hover:bg-fill-qt px-2.5 py-1 text-cap-s font-medium text-lab-pr2 transition-colors cursor-pointer"
+                >
+                  <span>{b.emoji}</span>
+                  <span>{b.name}</span>
+                </button>
+              ))}
+              {!profile.viewerContext.isSelf && user && (
+                <Link
+                  href={`/gifts?to=${encodeURIComponent(profile.username)}&mode=award_merit`}
+                  className="inline-flex items-center gap-1 rounded-full border border-dashed border-brand-900/50 hover:bg-brand-900/8 px-2.5 py-1 text-cap-s font-semibold text-brand-900 transition-colors"
+                >
+                  <span>+ Give Merit</span>
+                </Link>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -934,6 +1013,52 @@ export default function UserProfilePage() {
             <span>{profile.publicationsCount === 1 ? 'Post' : 'Posts'}</span>
           </span>
         </div>
+
+        {/* Mobile Merits & Badges Strip */}
+        {profile.meritSummary && (
+          <div className="px-4 mt-2.5 flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setBadgesOpen(true)}
+              className="inline-flex items-center gap-1 rounded-full bg-brand-900/10 px-2.5 py-1 text-cap-s font-semibold text-brand-900 cursor-pointer"
+            >
+              <Award className="size-3.5 shrink-0" />
+              <span>
+                Lv.{profile.meritSummary.level.tier} {profile.meritSummary.level.name}
+              </span>
+            </button>
+            {profile.meritSummary.topMerits.slice(0, 2).map((m) => (
+              <button
+                key={m.code}
+                type="button"
+                onClick={() => setBadgesOpen(true)}
+                className="inline-flex items-center gap-1 rounded-full border border-bord-pr bg-fill-qt/50 px-2 py-1 text-cap-s font-medium text-lab-pr2 cursor-pointer"
+              >
+                <span>{m.emoji}</span>
+                <span>{m.name}</span>
+              </button>
+            ))}
+            {profile.meritSummary.unlockedBadges.slice(0, 2).map((b) => (
+              <button
+                key={b.code}
+                type="button"
+                onClick={() => setBadgesOpen(true)}
+                className="inline-flex items-center gap-1 rounded-full border border-bord-pr bg-bg-pr px-2 py-1 text-cap-s font-medium text-lab-pr2 cursor-pointer"
+              >
+                <span>{b.emoji}</span>
+                <span>{b.name}</span>
+              </button>
+            ))}
+            {!profile.viewerContext.isSelf && user && (
+              <Link
+                href={`/gifts?to=${encodeURIComponent(profile.username)}&mode=award_merit`}
+                className="inline-flex items-center gap-1 rounded-full border border-dashed border-brand-900/50 px-2.5 py-1 text-cap-s font-semibold text-brand-900"
+              >
+                + Merit
+              </Link>
+            )}
+          </div>
+        )}
 
         {/* mobile/ProfileActions.vue */}
         <div className="px-4 py-3 space-y-2">
@@ -1264,6 +1389,103 @@ export default function UserProfilePage() {
                 </div>
               </Link>
             ))}
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={badgesOpen}
+        onClose={() => setBadgesOpen(false)}
+        title={`${fullName}'s Merits & Badges`}
+      >
+        {profile.meritSummary && (
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-bord-pr bg-brand-900/5 p-4 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-par-m font-bold text-lab-pr">
+                  Level {profile.meritSummary.level.tier} · {profile.meritSummary.level.name}
+                </span>
+                <span className="text-cap-l font-bold text-brand-900">
+                  {profile.meritSummary.totalPoints} pts
+                </span>
+              </div>
+              <div className="h-2 w-full rounded-full bg-fill-qt overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-brand-900"
+                  style={{ width: `${profile.meritSummary.level.progressPct}%` }}
+                />
+              </div>
+              <p className="text-cap-s text-lab-sc">
+                {profile.meritSummary.awardsCount} peer merits ·{' '}
+                {profile.meritSummary.unlockedBadges.length} unlocked achievement badges
+              </p>
+            </div>
+
+            {profile.meritSummary.topMerits.length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-cap-l font-bold uppercase tracking-wider text-lab-sc">
+                  Peer Merits
+                </h4>
+                <div className="grid grid-cols-2 gap-2">
+                  {profile.meritSummary.topMerits.map((m) => (
+                    <div
+                      key={m.code}
+                      className="rounded-xl border border-bord-pr p-2.5 flex items-center gap-2.5"
+                    >
+                      <span className="text-xl">{m.emoji}</span>
+                      <div className="min-w-0">
+                        <p className="text-par-s font-bold text-lab-pr truncate">{m.name}</p>
+                        <p className="text-cap-s text-lab-sc">
+                          ×{m.count} · +{m.points} pts
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {profile.meritSummary.unlockedBadges.length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-cap-l font-bold uppercase tracking-wider text-lab-sc">
+                  Achievement Badges
+                </h4>
+                <div className="grid grid-cols-2 gap-2">
+                  {profile.meritSummary.unlockedBadges.map((b) => (
+                    <div
+                      key={b.code}
+                      className="rounded-xl border border-bord-pr p-2.5 flex items-center gap-2.5"
+                    >
+                      <span className="text-xl">{b.emoji}</span>
+                      <div className="min-w-0">
+                        <p className="text-par-s font-bold text-lab-pr truncate">{b.name}</p>
+                        <p className="text-[11px] text-lab-sc truncate">{b.description}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-1">
+              {!profile.viewerContext.isSelf && user ? (
+                <Link
+                  href={`/gifts?to=${encodeURIComponent(profile.username)}&mode=award_merit`}
+                  onClick={() => setBadgesOpen(false)}
+                >
+                  <Button size="sm" variant="primary">
+                    <Award className="h-4 w-4" />
+                    <span>Award Merit or Gift</span>
+                  </Button>
+                </Link>
+              ) : (
+                <Link href="/gifts" onClick={() => setBadgesOpen(false)}>
+                  <Button size="sm" variant="primary">
+                    Open Merits &amp; Badges Hub
+                  </Button>
+                </Link>
+              )}
+            </div>
           </div>
         )}
       </Modal>

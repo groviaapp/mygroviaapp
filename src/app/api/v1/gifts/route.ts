@@ -1,68 +1,222 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { connectDB } from '@/lib/db';
-import { requireAuth } from '@/lib/auth/session';
+import { getOptionalAuth, requireAuth } from '@/lib/auth/session';
 import { apiError, apiSuccess, NotFoundError, ValidationError } from '@/lib/api-response';
 import { MeritAward, VirtualGiftLog } from '@/models/Monetization';
 import { User } from '@/models/User';
 import { transferFunds } from '@/services/wallet.service';
 import { getSettingsGroup } from '@/services/settings.service';
 import { dispatchNotification } from '@/services/notification.service';
+import {
+  computeMeritLevel,
+  evaluateAchievementBadges,
+  GIFT_CATALOG,
+  MERIT_CATALOG,
+} from '@/lib/merits';
 
-export const GIFT_CATALOG = [
-  { code: 'coffee', name: 'Coffee Boost', emoji: '☕', amount: 500 },
-  { code: 'rose', name: 'Golden Rose', emoji: '🌹', amount: 1000 },
-  { code: 'trophy', name: 'Creator Trophy', emoji: '🏆', amount: 2500 },
-  { code: 'crown', name: 'Royal Crown', emoji: '👑', amount: 5000 },
-  { code: 'diamond', name: 'Grovia Diamond', emoji: '💎', amount: 10000 },
-];
+export { GIFT_CATALOG, MERIT_CATALOG };
 
-export const MERIT_CATALOG = [
-  { code: 'helpful', name: 'Helpful Member', emoji: '🤝', points: 10 },
-  { code: 'top_creator', name: 'Top Creator', emoji: '🎬', points: 15 },
-  { code: 'community_builder', name: 'Community Builder', emoji: '🏛️', points: 20 },
-  { code: 'mentor', name: 'Mentor', emoji: '🎓', points: 15 },
-];
+const DAILY_MERIT_LIMIT = 5;
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     await connectDB();
+    const authCtx = await getOptionalAuth(req);
     const appCfg = await getSettingsGroup('app');
     const currency = appCfg.defaultCurrency || 'NGN';
 
+    const requestedUsername = (new URL(req.url).searchParams.get('username') || '')
+      .trim()
+      .replace(/^@/, '')
+      .toLowerCase();
+
     const [leaderboardAgg, recentGifts, recentMerits] = await Promise.all([
       MeritAward.aggregate([
-        { $group: { _id: '$recipientId', totalPoints: { $sum: '$points' }, awardsCount: { $sum: 1 } } },
-        { $sort: { totalPoints: -1 } },
-        { $limit: 15 },
+        {
+          $group: {
+            _id: '$recipientId',
+            totalPoints: { $sum: '$points' },
+            awardsCount: { $sum: 1 },
+            badges: { $addToSet: '$badgeEmoji' },
+          },
+        },
+        { $sort: { totalPoints: -1, awardsCount: -1 } },
+        { $limit: 20 },
       ]),
       VirtualGiftLog.find()
         .sort({ createdAt: -1 })
-        .limit(15)
-        .populate('senderId', 'username firstName lastName avatar')
-        .populate('recipientId', 'username firstName lastName avatar')
+        .limit(20)
+        .populate('senderId', 'username firstName lastName avatar verified')
+        .populate('recipientId', 'username firstName lastName avatar verified')
         .lean(),
       MeritAward.find()
         .sort({ createdAt: -1 })
-        .limit(15)
-        .populate('senderId', 'username firstName lastName avatar')
-        .populate('recipientId', 'username firstName lastName avatar')
+        .limit(20)
+        .populate('senderId', 'username firstName lastName avatar verified')
+        .populate('recipientId', 'username firstName lastName avatar verified')
         .lean(),
     ]);
 
     const leaderIds = leaderboardAgg.map((r) => r._id);
     const leaderUsers =
       leaderIds.length > 0
-        ? await User.find({ _id: { $in: leaderIds } })
+        ? await User.find({ _id: { $in: leaderIds }, deletedAt: null })
             .select('username firstName lastName avatar verified')
             .lean()
         : [];
     const userMap = new Map(leaderUsers.map((u) => [String(u._id), u]));
 
+    // Build detailed Merits & Badges summary for either requested username or signed-in user
+    let summaryTarget = null as null | {
+      _id: unknown;
+      username: string;
+      firstName: string;
+      lastName: string;
+      avatar?: string | null;
+      verified?: boolean;
+      publicationsCount?: number;
+      followersCount?: number;
+    };
+
+    if (requestedUsername) {
+      summaryTarget = await User.findOne({ username: requestedUsername, deletedAt: null })
+        .select('username firstName lastName avatar verified publicationsCount followersCount')
+        .lean();
+    } else if (authCtx?.user) {
+      summaryTarget = await User.findById(authCtx.user._id)
+        .select('username firstName lastName avatar verified publicationsCount followersCount')
+        .lean();
+    }
+
+    let mySummary = null;
+    if (summaryTarget) {
+      const startOfDay = new Date();
+      startOfDay.setHours(0, 0, 0, 0);
+
+      const [
+        receivedMerits,
+        receivedGifts,
+        meritsGivenCount,
+        giftsSentCount,
+        todayGivenCount,
+      ] = await Promise.all([
+        MeritAward.find({ recipientId: summaryTarget._id })
+          .sort({ createdAt: -1 })
+          .limit(100)
+          .populate('senderId', 'username firstName lastName avatar verified')
+          .lean(),
+        VirtualGiftLog.find({ recipientId: summaryTarget._id })
+          .sort({ createdAt: -1 })
+          .limit(50)
+          .populate('senderId', 'username firstName lastName avatar verified')
+          .lean(),
+        MeritAward.countDocuments({ senderId: summaryTarget._id }),
+        VirtualGiftLog.countDocuments({ senderId: summaryTarget._id }),
+        authCtx?.user && String(authCtx.user._id) === String(summaryTarget._id)
+          ? MeritAward.countDocuments({
+              senderId: authCtx.user._id,
+              createdAt: { $gte: startOfDay },
+            })
+          : Promise.resolve(0),
+      ]);
+
+      const totalPoints = receivedMerits.reduce((sum, m) => sum + Number(m.points || 0), 0);
+      const level = computeMeritLevel(totalPoints);
+
+      const groupedMerits = new Map<
+        string,
+        {
+          code: string;
+          name: string;
+          emoji: string;
+          pointsEach: number;
+          count: number;
+          totalPoints: number;
+          latestNote: string;
+          latestAt: Date;
+        }
+      >();
+
+      for (const m of receivedMerits) {
+        const existing = groupedMerits.get(m.badgeCode);
+        if (existing) {
+          existing.count += 1;
+          existing.totalPoints += Number(m.points || 0);
+        } else {
+          groupedMerits.set(m.badgeCode, {
+            code: m.badgeCode,
+            name: m.badgeName,
+            emoji: m.badgeEmoji,
+            pointsEach: Number(m.points || 10),
+            count: 1,
+            totalPoints: Number(m.points || 0),
+            latestNote: m.note || '',
+            latestAt: m.createdAt,
+          });
+        }
+      }
+
+      const badges = evaluateAchievementBadges({
+        publicationsCount: summaryTarget.publicationsCount || 0,
+        followersCount: summaryTarget.followersCount || 0,
+        verified: Boolean(summaryTarget.verified),
+        meritPoints: totalPoints,
+        meritsGivenCount,
+        giftsSentCount,
+      });
+
+      mySummary = {
+        user: {
+          id: String(summaryTarget._id),
+          username: summaryTarget.username,
+          firstName: summaryTarget.firstName,
+          lastName: summaryTarget.lastName,
+          avatar: summaryTarget.avatar,
+          verified: Boolean(summaryTarget.verified),
+        },
+        totalPoints,
+        awardsCount: receivedMerits.length,
+        meritsGivenCount,
+        giftsSentCount,
+        giftsReceivedCount: receivedGifts.length,
+        dailyMeritLimit: DAILY_MERIT_LIMIT,
+        dailyMeritRemaining: Math.max(0, DAILY_MERIT_LIMIT - todayGivenCount),
+        level,
+        earnedMerits: Array.from(groupedMerits.values()).sort((a, b) => b.totalPoints - a.totalPoints),
+        badges,
+        unlockedBadgesCount: badges.filter((b) => b.unlocked).length,
+        receivedHistory: [
+          ...receivedMerits.slice(0, 20).map((m) => ({
+            id: String(m._id),
+            kind: 'merit' as const,
+            title: m.badgeName,
+            emoji: m.badgeEmoji,
+            points: m.points,
+            note: m.note || '',
+            sender: m.senderId,
+            createdAt: m.createdAt,
+          })),
+          ...receivedGifts.slice(0, 20).map((g) => ({
+            id: String(g._id),
+            kind: 'gift' as const,
+            title: g.giftName,
+            emoji: g.giftEmoji,
+            amount: g.amount,
+            currency: g.currency,
+            note: g.message || '',
+            sender: g.senderId,
+            createdAt: g.createdAt,
+          })),
+        ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+      };
+    }
+
     return apiSuccess({
       currency,
       gifts: GIFT_CATALOG,
       merits: MERIT_CATALOG,
+      mySummary,
       leaderboard: leaderboardAgg
         .map((row) => {
           const u = userMap.get(String(row._id));
@@ -78,6 +232,8 @@ export async function GET() {
             },
             totalPoints: row.totalPoints,
             awardsCount: row.awardsCount,
+            level: computeMeritLevel(row.totalPoints),
+            topEmojis: Array.isArray(row.badges) ? row.badges.slice(0, 4) : [],
           };
         })
         .filter(Boolean),
@@ -166,11 +322,37 @@ export async function POST(req: NextRequest) {
         actionUrl: '/gifts',
       });
 
-      return apiSuccess({ sent: true, type: 'gift' }, undefined, 201);
+      return apiSuccess({ sent: true, type: 'gift', gift }, undefined, 201);
     }
 
     const merit = MERIT_CATALOG.find((m) => m.code === body.code);
     if (!merit) throw new ValidationError('Invalid merit badge.');
+
+    // Enforce fair daily peer-merit quota & 24h duplicate guard
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+    const [todayCount, recentDuplicate] = await Promise.all([
+      MeritAward.countDocuments({ senderId: user._id, createdAt: { $gte: startOfDay } }),
+      MeritAward.exists({
+        senderId: user._id,
+        recipientId: recipient._id,
+        badgeCode: merit.code,
+        createdAt: { $gte: twentyFourHoursAgo },
+      }),
+    ]);
+
+    if (todayCount >= DAILY_MERIT_LIMIT) {
+      throw new ValidationError(
+        `You have reached your daily limit of ${DAILY_MERIT_LIMIT} peer merit awards. Try again tomorrow!`
+      );
+    }
+    if (recentDuplicate) {
+      throw new ValidationError(
+        `You already awarded "${merit.name}" to @${recipient.username} within the last 24 hours.`
+      );
+    }
 
     await MeritAward.create({
       senderId: user._id,
@@ -189,10 +371,19 @@ export async function POST(req: NextRequest) {
       category: 'important',
       title: `Merit earned: ${merit.name}`,
       message: `@${user.username} awarded you ${merit.emoji} ${merit.name} (+${merit.points} pts).`,
-      actionUrl: '/gifts',
+      actionUrl: `/@${recipient.username}`,
     });
 
-    return apiSuccess({ sent: true, type: 'merit' }, undefined, 201);
+    return apiSuccess(
+      {
+        sent: true,
+        type: 'merit',
+        merit,
+        dailyMeritRemaining: Math.max(0, DAILY_MERIT_LIMIT - (todayCount + 1)),
+      },
+      undefined,
+      201
+    );
   } catch (err) {
     return apiError(err);
   }

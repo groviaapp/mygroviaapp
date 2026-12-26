@@ -2531,131 +2531,11 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
       <div
         className={cn(
           'flex overflow-hidden bg-bg-pr w-full h-full overscroll-none',
-          !middleFullScreen && 'md:max-w-[1260px] xl:max-w-[1300px] md:border-x md:border-bord-pr',
+          !middleFullScreen && 'md:border-r md:border-bord-pr',
           (isDraggingLeft || isDraggingRight) && 'select-none cursor-col-resize'
         )}
       >
-        {/* Desktop Far-Left Vertical Action Bar (100% PHP MessengerActionBar.vue parity) */}
-        <aside
-          className={cn(
-            'w-16 shrink-0 h-full max-h-full bg-bg-pr border-r border-bord-card flex-col items-center py-6 overflow-hidden select-none',
-            middleFullScreen ? 'hidden' : 'hidden md:flex'
-          )}
-        >
-        <Link href="/" title={appName} className="flex justify-center mb-4">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={logoSrc} alt={appName} className="h-7 object-contain" />
-        </Link>
-
-        <div className="w-full px-4 pb-2">
-          <div className="h-px w-full bg-bord-card" />
-        </div>
-
-        <div className="w-full flex justify-center">
-          <button
-            type="button"
-            onClick={() => setNewChatOpen(true)}
-            title="New conversation"
-            aria-label="New conversation"
-            className={cn(
-              'inline-flex items-center justify-center cursor-pointer leading-none rounded-xl size-12 transition-colors text-lab-pr',
-              newChatOpen ? 'bg-fill-qt' : 'hover:bg-fill-fv'
-            )}
-          >
-            <Plus className="size-[22px]" strokeWidth={2} />
-          </button>
-        </div>
-
-        <div className="w-full px-4 py-2">
-          <div className="h-px w-full bg-bord-card" />
-        </div>
-
-        <div className="w-full flex flex-col items-center gap-1">
-          <div className="w-full flex justify-center">
-            <button
-              type="button"
-              onClick={() => setTab('chats')}
-              title="Messages"
-              aria-label="Messages"
-              className={cn(
-                'inline-flex items-center justify-center cursor-pointer leading-none rounded-xl size-12 transition-colors text-lab-pr',
-                tab === 'chats' || tab === 'groups' ? 'bg-fill-qt' : 'hover:bg-fill-fv'
-              )}
-            >
-              <MessageCircle className="size-[22px]" strokeWidth={1.75} />
-            </button>
-          </div>
-          <div className="w-full flex justify-center">
-            <button
-              type="button"
-              onClick={() => setTab('archive')}
-              title="Archive"
-              aria-label="Archive"
-              className={cn(
-                'inline-flex items-center justify-center cursor-pointer leading-none rounded-xl size-12 transition-colors text-lab-pr',
-                tab === 'archive' ? 'bg-fill-qt' : 'hover:bg-fill-fv'
-              )}
-            >
-              <Archive className="size-[22px]" strokeWidth={1.75} />
-            </button>
-          </div>
-          <div className="w-full flex justify-center">
-            <button
-              type="button"
-              onClick={() => setTab('discover')}
-              title="Discover Community Groups"
-              aria-label="Discover Community Groups"
-              className={cn(
-                'inline-flex items-center justify-center cursor-pointer leading-none rounded-xl size-12 transition-colors text-lab-pr',
-                tab === 'discover' ? 'bg-fill-qt' : 'hover:bg-fill-fv'
-              )}
-            >
-              <Compass className="size-[22px]" strokeWidth={1.75} />
-            </button>
-          </div>
-          <div className="w-full flex justify-center">
-            <button
-              type="button"
-              onClick={() => setTab('invites')}
-              title="Group Invites"
-              aria-label="Group Invites"
-              className={cn(
-                'relative inline-flex items-center justify-center cursor-pointer leading-none rounded-xl size-12 transition-colors text-lab-pr',
-                tab === 'invites' ? 'bg-fill-qt' : 'hover:bg-fill-fv'
-              )}
-            >
-              <Users className="size-[22px]" strokeWidth={1.75} />
-              {inviteCount > 0 && (
-                <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] rounded-full bg-green-600 text-white text-[10px] font-bold flex items-center justify-center px-1">
-                  {inviteCount}
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-auto w-full shrink-0">
-          <div className="mb-2 w-full flex justify-center">
-            <Link
-              href="/settings"
-              title="Settings"
-              aria-label="Settings"
-              className="inline-flex items-center justify-center cursor-pointer leading-none rounded-xl size-12 text-lab-pr hover:bg-fill-fv transition-colors"
-            >
-              <Settings className="size-[22px]" strokeWidth={1.75} />
-            </Link>
-          </div>
-          <div className="flex justify-center">
-            <Link
-              href={`/@${user.username}`}
-              title={`@${user.username}`}
-              className="size-10 overflow-hidden rounded-full cursor-pointer block"
-            >
-              <Avatar src={user.avatar} alt={user.username} size="sm" className="!size-10" />
-            </Link>
-          </div>
-        </div>
-      </aside>
+        {/* AppShell now renders the collapsed icon-only desktop sidebar on the left */}
 
       {/* Left Conversation List (100% PHP MessengerNavbar.vue + SidebarContainer.vue + ChatItem.vue parity, resizable) */}
       <div
@@ -2687,7 +2567,7 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                     : 'Messages'}
               </h1>
             </div>
-            <div className="md:hidden flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setTab(tab === 'archive' ? 'chats' : 'archive')}
@@ -3690,8 +3570,8 @@ export function MessengerClient({ activeChatId }: { activeChatId?: string }) {
                     callMode && !showChatInCall && 'hidden'
                   )}
                 >
-                  {/* Conversation Intro Card */}
-                  {!loadingThread && !threadSearchQ && (
+                  {/* Conversation Intro Card — hidden once any message exists in the chat */}
+                  {!loadingThread && !threadSearchQ && messages.length === 0 && (
                     <div className="py-6 px-4 mb-2">
                       <div className="mx-auto flex max-w-sm flex-col items-center text-center">
                         <Avatar src={activeAvatar} alt={activeTitle} size="xl" />
