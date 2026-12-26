@@ -38,6 +38,7 @@ import { apiFetch } from '@/lib/api-client';
 import { formatRelativeTime } from '@/lib/i18n';
 import { resolveMediaUrl } from '@/lib/media-url';
 import { GiphyAttribution } from '@/components/feed/GiphyPicker';
+import { FeedVideoPlayer } from '@/components/feed/FeedVideoPlayer';
 import { cn } from '@/lib/utils';
 
 export interface SerializedMedia {
@@ -1008,24 +1009,17 @@ export function PostCard({
                         </div>
                       )}
 
-                      {/* Video Cards — full width edge-to-edge with zero side margin */}
+                      {/* Video Cards — full width edge-to-edge with viewport-aware preload & buffering state */}
                       {videos.map((m, idx) => {
                         const src = m.publicUrl || m.url || '';
                         return (
-                          <div
+                          <FeedVideoPlayer
                             key={m.id || `vid-${idx}`}
-                            className="relative w-full overflow-hidden bg-black flex items-center justify-center max-h-[500px] sm:max-h-[540px]"
+                            src={src}
+                            poster={m.thumbnailUrl || m.lqipBase64 || undefined}
                           >
-                            <video
-                              src={src}
-                              poster={m.thumbnailUrl || undefined}
-                              controls
-                              playsInline
-                              preload="metadata"
-                              className="w-full max-h-[500px] sm:max-h-[540px] object-contain block mx-auto"
-                            />
                             <VideoWatermarkOverlay watermarked={Boolean(m.metadata?.watermarked)} />
-                          </div>
+                          </FeedVideoPlayer>
                         );
                       })}
 
@@ -1352,13 +1346,12 @@ export function PostCard({
                 )}
 
                 {quotedVideos.length > 0 && (
-                  <div className="overflow-hidden rounded-xl bg-black mt-2">
-                    <video
-                      src={quotedVideos[0].publicUrl || quotedVideos[0].url || ''}
-                      controls
-                      className="w-full max-h-56 object-contain block mx-auto"
-                    />
-                  </div>
+                  <FeedVideoPlayer
+                    src={quotedVideos[0].publicUrl || quotedVideos[0].url || ''}
+                    poster={quotedVideos[0].thumbnailUrl || quotedVideos[0].lqipBase64 || undefined}
+                    compact
+                    className="mt-2"
+                  />
                 )}
 
                 {quoteData.poll && quoteData.poll.choices?.length ? (
